@@ -41,7 +41,9 @@ namespace ServiceChecker
 
         // Отправляет готовый кадр в окно (позиция берётся из текущего положения окна,
         // поэтому перетаскивание и перенос окна не требуют отдельной логики).
-        public static bool Present(IntPtr hwnd, Bitmap bmp)
+        // constAlpha — общая непрозрачность кадра (255 = непрозрачный); нужна
+        // мини-панели, которая полупрозрачна в обычном состоянии.
+        public static bool Present(IntPtr hwnd, Bitmap bmp, byte constAlpha = 255)
         {
             if (hwnd == IntPtr.Zero || bmp == null) return false;
             RECT r;
@@ -67,7 +69,7 @@ namespace ServiceChecker
             BLENDFUNCTION bf;
             bf.BlendOp = AC_SRC_OVER;
             bf.BlendFlags = 0;
-            bf.SourceConstantAlpha = 255;
+            bf.SourceConstantAlpha = constAlpha;
             bf.AlphaFormat = AC_SRC_ALPHA;
             bool ok = UpdateLayeredWindow(hwnd, hdcScreen, ref dst, ref sz, hdcMem, ref src, 0, ref bf, ULW_ALPHA);
             if (!ok)

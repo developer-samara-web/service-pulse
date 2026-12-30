@@ -19,11 +19,12 @@ namespace ServiceChecker
     partial class MainForm : Form
     {
         // Логическая сетка (масштабируется под DPI системы).
-        public const int W = 420, H = 682;
+        public const int W = 420, H = 630;
         public const int CardX = 14, CardW = W - 28;
         public const int CardGap = 8;
         // Два одинаковых блока сверху: VPN и Zapret (одна высота и вёрстка).
-        public const int VpnY = 42, VpnH = 64;
+        // Верхний отступ шапки (14 px) совпадает с боковыми полями карточек (CardX).
+        public const int VpnY = 50, VpnH = 64;
         public const int ZapretY = VpnY + VpnH + CardGap, ZapretH = 64; // 114
         // Строка под блоками, вне карточек: фильтры «Все / Доступны / Проблемы», обновить и настройки.
         public const int ToolbarY = ZapretY + ZapretH + CardGap, ToolbarH = 32; // 186
@@ -39,15 +40,15 @@ namespace ServiceChecker
         Color CCard { get { return light ? Color.White : Color.FromArgb(22, 24, 29); } }
         Color CCardHover { get { return light ? Color.FromArgb(240, 246, 253) : Color.FromArgb(31, 35, 44); } }
         Color CCardBorder { get { return light ? Color.FromArgb(18, 17, 41, 80) : Color.Transparent; } }
-        Color CInset { get { return light ? Color.FromArgb(232, 241, 253) : Color.FromArgb(31, 35, 44); } }
-        Color CInsetHover { get { return light ? Color.FromArgb(214, 230, 251) : Color.FromArgb(44, 49, 61); } }
+        Color CInset { get { return light ? Color.FromArgb(219, 231, 246) : Color.FromArgb(31, 35, 44); } }
+        Color CInsetHover { get { return light ? Color.FromArgb(200, 219, 242) : Color.FromArgb(44, 49, 61); } }
         Color CInsetText { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(244, 246, 249); } }
         Color CInsetTextHover { get { return light ? Color.FromArgb(48, 132, 241) : Color.White; } }
         Color CCardInset { get { return light ? Color.FromArgb(244, 248, 253) : Color.FromArgb(28, 31, 39); } }
         Color CText { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(244, 246, 249); } }
-        Color CSub { get { return light ? Color.FromArgb(59, 80, 112) : Color.FromArgb(141, 147, 160); } }
-        Color CMuted { get { return light ? Color.FromArgb(148, 163, 184) : Color.FromArgb(98, 104, 118); } }
-        Color CPlaceholder { get { return light ? Color.FromArgb(148, 163, 184) : Color.FromArgb(112, 120, 138); } }
+        Color CSub { get { return light ? Color.FromArgb(59, 80, 112) : Color.FromArgb(152, 158, 174); } }
+        Color CMuted { get { return light ? Color.FromArgb(122, 144, 172) : Color.FromArgb(122, 128, 144); } }
+        Color CPlaceholder { get { return light ? Color.FromArgb(148, 163, 184) : Color.FromArgb(122, 128, 144); } }
         Color CBodyText { get { return light ? Color.FromArgb(59, 80, 112) : Color.FromArgb(214, 220, 230); } }
         Color CGreen { get { return light ? Color.FromArgb(22, 163, 112) : Color.FromArgb(61, 220, 132); } }
         Color CRed { get { return light ? Color.FromArgb(229, 57, 53) : Color.FromArgb(255, 96, 92); } }
@@ -1007,7 +1008,7 @@ namespace ServiceChecker
                     return;
                 }
             }
-            if (p.Y < 44f)
+            if (p.Y < VpnY - 2f)
             {
                 ReleaseCapture();
                 SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero);

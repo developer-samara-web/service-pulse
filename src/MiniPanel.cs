@@ -15,7 +15,7 @@ namespace ServiceChecker
     // Кнопок управления (отключения/остановки) в панели нет — только статусы.
     class MiniPanel : Form
     {
-        public const int MW = 244, MH = 124;
+        public const int MW = 106, MH = 102;
 
         readonly MainForm owner;
         bool light;
@@ -43,6 +43,10 @@ namespace ServiceChecker
 
         bool leftDown, dragged;
         Point dragStart;
+
+        // Полупрозрачность панели: 0.55 в обычном состоянии, 1.0 при наведении.
+        bool hoverTarget;
+        float opacity = 0.55f;
 
         readonly Stopwatch watch = new Stopwatch();
         bool prevVpnOn, havePrev;
@@ -79,11 +83,17 @@ namespace ServiceChecker
             {
                 // Фаза волны зациклена по периоду синуса (2π/0.8).
                 wavePhase = (wavePhase + 0.11f) % 7.8539816f;
+                // Плавный переход прозрачности к цели (наведение мыши).
+                float target = hoverTarget ? 1f : 0.55f;
+                opacity += (target - opacity) * 0.22f;
+                if (Math.Abs(target - opacity) < 0.005f) opacity = target;
                 // Слоистое окно (UpdateLayeredWindow) не перерисовывается по Invalidate(),
                 // поэтому кадр обновляется прямо из таймера анимации.
                 if (Visible) RenderLayered();
             };
 
+            MouseEnter += delegate { hoverTarget = true; };
+            MouseLeave += delegate { hoverTarget = false; };
             MouseDown += OnPanelMouseDown;
             MouseMove += OnPanelMouseMove;
             MouseUp += OnPanelMouseUp;
@@ -138,7 +148,7 @@ namespace ServiceChecker
                 CBorder = Color.FromArgb(18, 17, 41, 80);
                 CText = Color.FromArgb(17, 41, 80);
                 CSub = Color.FromArgb(59, 80, 112);
-                CMuted = Color.FromArgb(148, 163, 184);
+                CMuted = Color.FromArgb(122, 144, 172);
                 CGreen = Color.FromArgb(22, 163, 112);
                 CRed = Color.FromArgb(229, 57, 53);
                 CSep = Color.FromArgb(226, 236, 249);
@@ -151,8 +161,8 @@ namespace ServiceChecker
                 CBg = Color.FromArgb(22, 24, 29);
                 CBorder = Color.Transparent;
                 CText = Color.FromArgb(244, 246, 249);
-                CSub = Color.FromArgb(141, 147, 160);
-                CMuted = Color.FromArgb(98, 104, 118);
+                CSub = Color.FromArgb(152, 158, 174);
+                CMuted = Color.FromArgb(122, 128, 144);
                 CGreen = Color.FromArgb(61, 220, 132);
                 CRed = Color.FromArgb(255, 96, 92);
                 CSep = Color.FromArgb(40, 44, 54);
@@ -399,25 +409,23 @@ namespace ServiceChecker
             return kbps.ToString("0", CultureInfo.InvariantCulture) + " Кбит/с";
         }
 
-        // Подпись, цвет и насыщенность статуса Zapret для строки панели.
-        void ZapretState(out string text, out Color color, out bool strong)
+        // Короткая подпись состояния Zapret для узкой карточки мини-панели.
+        void ZapretStateShort(out string text, out Color color)
         {
             string st = zap != null ? zap.State : ZapretStates.Off;
-            if (st == ZapretStates.Active) { text = "активен"; color = CGreen; strong = true; return; }
-            if (st == ZapretStates.Preparing) { text = "подготовка…"; color = CAccent; strong = true; return; }
+            if (st == ZapretStates.Active) { text = "активен"; color = CGreen; return; }
+            if (st == ZapretStates.Preparing) { text = "подготовка"; color = CAccent; return; }
             if (st == ZapretStates.Testing)
             {
                 text = zap.Total > 0
-                    ? "подбор " + zap.Step.ToString(CultureInfo.InvariantCulture) + " из " + zap.Total.ToString(CultureInfo.InvariantCulture)
+                    ? zap.Step.ToString(CultureInfo.InvariantCulture) + "/" + zap.Total.ToString(CultureInfo.InvariantCulture)
                     : "подбор…";
                 color = CAccent;
-                strong = true;
                 return;
             }
-            if (st == ZapretStates.Failed) { text = "не найден"; color = CRed; strong = true; return; }
+            if (st == ZapretStates.Failed) { text = "ошибка"; color = CRed; return; }
             text = "выключен";
             color = CMuted;
-            strong = false;
         }
 
         // ------------------------------------------------------------------
@@ -470,63 +478,79 @@ namespace ServiceChecker
         // Единый радиус скругления всех карточек мини-панели.
         const float CardR = 12f;
 
-        // Карточка статуса: точка-индикатор, название слева и состояние справа.
-        // При fillFrac > 0 фон заливается слева направо волнистой границей
-        // (анимация волны — как в блоке VPN главного окна).
-        void DrawStatusCard(Graphics g, RectangleF card, float fillFrac, Color fillCol,
-            Color dot, string name, string state, Color stateCol, bool strong)
+        // Глиф Segoe MDL2 Assets, отцентрированный по видимым границам глифа
+        // (как DrawGlyph в главном окне).
+        void DrawGlyph(Graphics g, string glyph, float px, Color c, RectangleF r)
         {
-            using (GraphicsPath p = RoundRect(card, CardR))
+            try
             {
-                using (var b = new SolidBrush(CCard)) g.FillPath(b, p);
-                if (CBorder.A > 0)
+                using (var fam = new FontFamily("Segoe MDL2 Assets"))
+                using (var path = new GraphicsPath())
                 {
-                    RectangleF edge = new RectangleF(card.X + 0.5f, card.Y + 0.5f, card.Width - 1f, card.Height - 1f);
-                    using (GraphicsPath pe = RoundRect(edge, CardR - 0.5f))
-                    using (var pen = new Pen(CBorder, 1f)) g.DrawPath(pen, pe);
+                    path.AddString(glyph, fam, (int)FontStyle.Regular, px, new PointF(0f, 0f), StringFormat.GenericTypographic);
+                    RectangleF b = path.GetBounds();
+                    if (b.Width <= 0.01f || b.Height <= 0.01f) return;
+                    float tx = r.X + (r.Width - b.Width) / 2f - b.X;
+                    float ty = r.Y + (r.Height - b.Height) / 2f - b.Y;
+                    using (var m = new Matrix())
+                    {
+                        m.Translate(tx, ty);
+                        path.Transform(m);
+                    }
+                    using (var br = new SolidBrush(c)) g.FillPath(br, path);
                 }
             }
-            if (fillFrac > 0f) DrawWaveFill(g, card, fillFrac, fillCol);
-
-            float cy = card.Y + card.Height / 2f;
-            using (var b = new SolidBrush(dot)) g.FillEllipse(b, card.X + 12f, cy - 3.5f, 7f, 7f);
-            DrawStr(g, name, F(11.5f, true), CText,
-                    new RectangleF(card.X + 24f, card.Y, 60f, card.Height));
-            DrawStr(g, state, F(10.5f, strong), stateCol,
-                    new RectangleF(card.X + 88f, card.Y, card.Right - card.X - 88f - 10f, card.Height),
-                    StringAlignment.Far, StringAlignment.Center);
+            catch
+            {
+                DrawStr(g, glyph, F(px), c, r, StringAlignment.Center, StringAlignment.Center);
+            }
         }
 
-        // Карточка VPN мини-панели: статус в первой строке, IP сервера —
-        // второй строкой; фон — та же волнистая заливка по дням подписки.
-        void DrawVpnMiniCard(Graphics g, RectangleF card, float fillFrac, Color fillCol)
+        // Фон карточки статуса: подложка, волнистая заливка и обводка —
+        // именно в таком порядке: заливка полупрозрачная и не должна
+        // перекрывать/«съедать» тонкую обводку по краям и в углах.
+        void DrawMiniCardBg(Graphics g, RectangleF card, float fillFrac, Color fillCol, float radius = -1f)
         {
-            using (GraphicsPath p = RoundRect(card, CardR))
-            {
+            float r = radius > 0f ? radius : CardR;
+            using (GraphicsPath p = RoundRect(card, r))
                 using (var b = new SolidBrush(CCard)) g.FillPath(b, p);
-                if (CBorder.A > 0)
-                {
-                    RectangleF edge = new RectangleF(card.X + 0.5f, card.Y + 0.5f, card.Width - 1f, card.Height - 1f);
-                    using (GraphicsPath pe = RoundRect(edge, CardR - 0.5f))
-                    using (var pen = new Pen(CBorder, 1f)) g.DrawPath(pen, pe);
-                }
-            }
             if (fillFrac > 0f) DrawWaveFill(g, card, fillFrac, fillCol);
+            if (CBorder.A > 0)
+            {
+                RectangleF edge = new RectangleF(card.X + 0.5f, card.Y + 0.5f, card.Width - 1f, card.Height - 1f);
+                using (GraphicsPath pe = RoundRect(edge, r - 0.5f))
+                using (var pen = new Pen(CBorder, 1f)) g.DrawPath(pen, pe);
+            }
+        }
 
-            // Строка 1: точка, «VPN» и состояние справа.
-            float cy = card.Y + 11f;
-            Color dot = vpn.VpnOn ? CGreen : CMuted;
-            Color stCol = vpn.VpnOn ? CGreen : CMuted;
-            string st = vpn.VpnOn ? "включён" : "выключен";
-            using (var b = new SolidBrush(dot)) g.FillEllipse(b, card.X + 12f, cy - 3.5f, 7f, 7f);
-            DrawStr(g, "VPN", F(11.5f, true), CText,
-                    new RectangleF(card.X + 24f, card.Y + 1f, 60f, 20f));
-            DrawStr(g, st, F(10.5f, vpn.VpnOn), stCol,
-                    new RectangleF(card.X + 88f, card.Y + 1f, card.Right - card.X - 88f - 10f, 20f),
-                    StringAlignment.Far, StringAlignment.Center);
-            // Строка 2: IP сервера VPN.
-            DrawStr(g, vpn.Ip != null ? vpn.Ip : "—", F(10f), CMuted,
-                    new RectangleF(card.X + 24f, card.Y + 23f, card.Width - 34f, 15f));
+        // Плитка-иконка по центру карточки — как в блоках главного окна.
+        void DrawIconTile(Graphics g, RectangleF card, string glyph, Color col)
+        {
+            const float ts = 26f;
+            RectangleF tile = new RectangleF(card.X + (card.Width - ts) / 2f,
+                card.Y + (card.Height - ts) / 2f, ts, ts);
+            using (GraphicsPath p = RoundRect(tile, 8f))
+                using (var b = new SolidBrush(Color.FromArgb(light ? 30 : 46, col)))
+                    g.FillPath(b, p);
+            DrawGlyph(g, glyph, 13f, col, tile);
+        }
+
+        // Карточка статуса: только иконка по центру на фоне с волнистой заливкой.
+        void DrawStatusCard(Graphics g, RectangleF card, float fillFrac, Color fillCol,
+            string glyph, Color iconCol)
+        {
+            DrawMiniCardBg(g, card, fillFrac, fillCol);
+            DrawIconTile(g, card, glyph, iconCol);
+        }
+
+        // Карточка скорости: только значение без подписей, по центру.
+        void DrawSpeedCard(Graphics g, RectangleF card)
+        {
+            // Радиус на 10% меньше общего — карточка ниже и уже, тот же радиус
+            // визуально казался бы больше, чем у карточек статусов.
+            DrawMiniCardBg(g, card, 0f, CAccent, CardR * 0.9f);
+            DrawStr(g, "↓ " + FormatSpeed(rxMbps), F(10.5f, true), CText, card,
+                    StringAlignment.Center, StringAlignment.Center);
         }
 
         // Волнистая заливка карточки статуса слева направо на долю frac;
@@ -553,7 +577,7 @@ namespace ServiceChecker
                 {
                     GraphicsState st = g.Save();
                     g.SetClip(clip, CombineMode.Intersect);
-                    using (var br = new SolidBrush(Color.FromArgb(light ? 34 : 40, col)))
+                    using (var br = new SolidBrush(Color.FromArgb(light ? 30 : 40, col)))
                         g.FillPath(br, path);
                     g.Restore(st);
                 }
@@ -627,50 +651,58 @@ namespace ServiceChecker
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
                 g.Clear(Color.Transparent);
                 g.ScaleTransform(S, S);
 
-                // Три карточки статуса друг под другом с отступами; выключенные
-                // VPN и Zapret не показываются, видимые сдвигаются вверх.
-                // У VPN — волнистая заливка по остатку дней подписки (vpn_until),
+                // Компактная раскладка: вверху карточки статусов VPN и Zapret
+                // рядом (или одна во всю ширину, если вторая выключена),
+                // внизу — карточка скорости без подписей.
+                // У VPN — волнистая заливка по дням подписки (vpn_until),
                 // у Zapret — прогресс подбора стратегий; волна анимируется.
-                const float cardX = 16f, cardW = MW - 32f, gap = 6f;
-                float y = 6f;
+                const float m = 8f, gap = 6f;
+                float topW = MW - m * 2f;
+                float y = m;
 
-                if (vpn.VpnOn)
+                bool showVpn = vpn.VpnOn;
+                bool showZap = zap != null && zap.State != ZapretStates.Off;
+                int nTop = (showVpn ? 1 : 0) + (showZap ? 1 : 0);
+                if (nTop > 0)
                 {
-                    int? days = VpnDaysLeft();
-                    float vFrac = 0f;
-                    Color vCol = CGreen;
-                    if (days.HasValue)
+                    float cw = nTop == 2 ? (topW - gap) / 2f : topW;
+                    float x = m;
+                    if (showVpn)
                     {
-                        int d = days.Value;
-                        vFrac = d <= 0 ? 0.05f : (d >= 30 ? 1f : d / 30f);
-                        vCol = LerpColor(CGreen, CRed, 1f - vFrac);
+                        int? days = VpnDaysLeft();
+                        float vFrac = 0f;
+                        Color vCol = CGreen;
+                        if (days.HasValue)
+                        {
+                            int d = days.Value;
+                            vFrac = d <= 0 ? 0.05f : (d >= 30 ? 1f : d / 30f);
+                            vCol = LerpColor(CGreen, CRed, 1f - vFrac);
+                        }
+                        DrawStatusCard(g, new RectangleF(x, y, cw, 46), vFrac, vCol,
+                            "\uEA18", CGreen);
+                        x += cw + gap;
                     }
-                    DrawVpnMiniCard(g, new RectangleF(cardX, y, cardW, 42), vFrac, vCol);
-                    y += 42f + gap;
+                    if (showZap)
+                    {
+                        string zText;
+                        Color zCol;
+                        ZapretStateShort(out zText, out zCol);
+                        float zFrac;
+                        Color zFill;
+                        ZapretFill(out zFrac, out zFill);
+                        DrawStatusCard(g, new RectangleF(x, y, cw, 46), zFrac, zFill,
+                            "\uE945", zCol);
+                    }
+                    y += 46f + gap;
                 }
 
-                if (zap != null && zap.State != ZapretStates.Off)
-                {
-                    string zText;
-                    Color zCol;
-                    bool zStrong;
-                    ZapretState(out zText, out zCol, out zStrong);
-                    float zFrac;
-                    Color zFill;
-                    ZapretFill(out zFrac, out zFill);
-                    DrawStatusCard(g, new RectangleF(cardX, y, cardW, 28), zFrac, zFill,
-                        zCol, "Zapret", zText, zCol, zStrong);
-                    y += 28f + gap;
-                }
-
-                DrawStatusCard(g, new RectangleF(cardX, y, cardW, 28), 0f, CAccent,
-                    CAccent, "Скорость", "↓ " + FormatSpeed(rxMbps), CText, true);
+                DrawSpeedCard(g, new RectangleF(m, y, topW, 34));
             }
-            Layered.Present(Handle, surface);
+            Layered.Present(Handle, surface, (byte)Math.Round(opacity * 255f));
         }
 
         protected override void Dispose(bool disposing)

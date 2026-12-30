@@ -194,7 +194,7 @@ namespace ServiceChecker
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
                 g.Clear(Color.Transparent);
 
                 float rad = WindowCornerRadius * S;
@@ -218,8 +218,8 @@ namespace ServiceChecker
 
         RectangleF TopButtonRect(int i)
         {
-            // 0 — тема, 1 — закрепить, 2 — свернуть, 3 — закрыть; правый край совпадает с полями карточек (14).
-            return new RectangleF(W - 14 - (4 - i) * 28, 7, 28, 28);
+            // 0 — тема, 1 — закрепить, 2 — свернуть, 3 — закрыть; отступы как у карточек (14).
+            return new RectangleF(W - 14 - (4 - i) * 28, 14, 28, 28);
         }
 
         void DrawTopBar(Graphics g)
@@ -227,9 +227,9 @@ namespace ServiceChecker
             bool allOk = !running && results.Count > 0 && results.Values.All(delegate(CheckResult r) { return r.Verdict == Verdicts.Ok; });
             Color dot = results.Count == 0 ? CMuted : (allOk ? CGreen : CRed);
             if (running) dot = CAccent;
-            using (var b = new SolidBrush(dot)) g.FillEllipse(b, 14f, 18f, 6f, 6f);
+            using (var b = new SolidBrush(dot)) g.FillEllipse(b, 14f, 25f, 6f, 6f);
             DrawStr(g, Program.AppName, F(11, true), CSub,
-                    new RectangleF(26, 1, 240, 40));
+                    new RectangleF(26, 8, 240, 40));
 
             for (int i = 0; i < 4; i++)
             {
@@ -238,12 +238,14 @@ namespace ServiceChecker
                 bool hover = r.Contains(mouse);
                 bool pinned = (i == 1 && pinOnTop);
                 if (pinned) FillRound(g, r, br, CInset);
-                else if (hover) FillRound(g, r, br, i == 3 ? Color.FromArgb(229, 72, 77) : CInset);
+                else if (hover) FillRound(g, r, br, i == 3 ? Color.FromArgb(229, 72, 77) : (light ? CAccent : CInset));
 
                 // В тёмной теме — солнце (перейти на светлую), в светлой — луна (перейти на тёмную).
                 string glyph = i == 0 ? (light ? "\uE708" : "\uE706")
                              : (i == 1 ? "\uE718" : (i == 2 ? "\uE921" : "\uE8BB"));
-                Color gc = (i == 3 && hover) ? Color.White : (pinned ? CGreen : (hover ? CText : CSub));
+                Color gc = (i == 3 && hover) ? Color.White
+                         : (pinned ? CGreen
+                         : (hover ? (light && i != 3 ? Color.White : CText) : CSub));
                 DrawGlyph(g, glyph, 11f, gc, r);
 
                 int idx = i;
@@ -292,6 +294,11 @@ namespace ServiceChecker
         void DrawCardBg(Graphics g, RectangleF card)
         {
             FillRound(g, card, UiRadius, CCard);
+            StrokeCardBorder(g, card);
+        }
+
+        void StrokeCardBorder(Graphics g, RectangleF card)
+        {
             RectangleF edge = new RectangleF(card.X + 0.5f, card.Y + 0.5f, card.Width - 1f, card.Height - 1f);
             StrokeRound(g, edge, UiRadius - 0.5f,
                 light ? CCardBorder : Color.FromArgb(255, 34, 38, 47), 1f);
@@ -375,10 +382,24 @@ namespace ServiceChecker
             int? vpnDays = VpnDaysLeft();
             // Фон блока — волнистая заливка слева направо на долю от
             // 30-дневной шкалы; правая граница — анимированная вертикальная волна.
+            // Заливка полупрозрачная, поэтому после неё обводку рисуем заново —
+            // иначе она «съедается» заливкой по краям и в углах.
             DrawVpnWaveFill(g, card, vpnDays);
 
             clickables.Add(new Clickable { Rect = card, Action = delegate { OpenSettings(); } });
             vpnPillRect = RectangleF.Empty;
+
+            // Скелетон до первой пробы статуса VPN.
+            if (vpn.At == DateTime.MinValue)
+            {
+                float sx = card.X + CardTextX;
+                float l1 = card.Y + CardLine1Y, l2 = card.Y + CardLine2Y;
+                SkelBlock(g, new RectangleF(sx, l1, 52, 15), 7f);
+                SkelBlock(g, new RectangleF(sx + 62, l1 + 1, 60, 17), 8f);
+                SkelBlock(g, new RectangleF(sx, l2 - 1, 130, 10), 5f);
+                SkelBlock(g, new RectangleF(sx + 142, l2 - 1, 72, 10), 5f);
+                return;
+            }
 
             bool vpnOn = vpn.VpnOn;
             string stText = vpnBusy ? "переключение" : (vpnOn ? "включён" : "выключен");
@@ -423,11 +444,19 @@ namespace ServiceChecker
 
                 bool pillHover = !vpnBusy && pill.Contains(mouse);
                 float pillR = BtnRadius(pill);
-                if (ctlOn || vpnBusy)
+                if (ctlOn && !vpnBusy)
                 {
-                    FillRound(g, pill, pillR, pillHover ? CInsetHover : CInset);
-                    DrawStr(g, pillText, F(11.5f, true), pillHover ? CRed : CInsetText,
-                            pill, StringAlignment.Center, StringAlignment.Center);
+                    // «Отключить» — красная пилюля: серый CInset в светлой теме
+                    // сливался с фоном карточки.
+                    Color offBg = light ? Color.FromArgb(229, 57, 53) : Color.FromArgb(255, 96, 92);
+                    Color offBgHover = light ? Color.FromArgb(198, 44, 40) : Color.FromArgb(255, 70, 66);
+                    FillRound(g, pill, pillR, pillHover ? offBgHover : offBg);
+                    DrawStr(g, pillText, F(11.5f, true), Color.White, pill, StringAlignment.Center, StringAlignment.Center);
+                }
+                else if (vpnBusy)
+                {
+                    FillRound(g, pill, pillR, CInset);
+                    DrawStr(g, pillText, F(11.5f, true), CInsetText, pill, StringAlignment.Center, StringAlignment.Center);
                 }
                 else
                 {
@@ -444,24 +473,20 @@ namespace ServiceChecker
                 }
             }
 
-            // Строка 2: IP сервера, отклик, остаток дней.
+            // Строка 2: IP сервера и остаток дней подписки.
             {
                 Font fd = F(11);
                 float maxRight = (vpnPillRect.IsEmpty ? editBtn.X : vpnPillRect.X) - 8f;
                 float cx = textX;
                 string ipText = vpn.Ip != null ? vpn.Ip : "IP не определён";
                 cx = DrawSeg(g, ipText, fd, vpn.Ip != null ? CSub : CMuted, cx, line2Y, maxRight);
-                if (vpn.Ip != null && vpn.Reach == 1)
-                    cx = DrawSeg(g, "  ·  " + vpn.RttMs + " мс", fd, CGreen, cx, line2Y, maxRight);
-                else if (vpn.Ip != null && vpn.Reach == 2)
-                    cx = DrawSeg(g, "  ·  нет ответа", fd, CRed, cx, line2Y, maxRight);
                 if (daysText.Length > 0)
                     cx = DrawSeg(g, "  ·  " + daysText, fd, daysCol, cx, line2Y, maxRight);
 
                 // Кнопка с «карандашом» справа — открывает страницу настроек VPN.
                 bool eh = editBtn.Contains(mouse);
-                FillRound(g, editBtn, BtnRadius(editBtn), eh ? CInsetHover : CInset);
-                DrawGlyph(g, "\uE70F", 12.5f, eh ? (light ? CInsetTextHover : CText) : CSub, editBtn);
+                FillRound(g, editBtn, BtnRadius(editBtn), eh ? (light ? CAccent : CInsetHover) : CInset);
+                DrawGlyph(g, "\uE70F", 12.5f, eh ? (light ? Color.White : CText) : CSub, editBtn);
                 clickables.Add(new Clickable { Rect = editBtn, Action = delegate { OpenSettings(); } });
             }
         }
@@ -495,14 +520,29 @@ namespace ServiceChecker
                 fillPath.AddLine(last.X, last.Y, card.X + 1f, bottom);
                 fillPath.CloseFigure();
 
-                using (GraphicsPath clip = RoundRect(card, UiRadius - 0.5f))
+                // Заливка обрезается с отступом 1.5 px от краёв карточки, чтобы
+                // не заходить под обводку — иначе полупрозрачная заливка
+                // «съедает» рамку по краям и в углах.
+                RectangleF inner = new RectangleF(card.X + 1.5f, card.Y + 1.5f,
+                    card.Width - 3f, card.Height - 3f);
+                using (GraphicsPath clip = RoundRect(inner, Math.Max(2f, UiRadius - 1.5f)))
                 {
                     GraphicsState st = g.Save();
                     g.SetClip(clip, CombineMode.Intersect);
-                    using (var br = new LinearGradientBrush(card,
-                        Color.FromArgb(light ? 20 : 24, col),
-                        Color.FromArgb(light ? 56 : 64, col), LinearGradientMode.Vertical))
-                        g.FillPath(br, fillPath);
+                    // В светлой теме — сплошная заливка в той же альфе, что у
+                    // цветной плитки иконки (28): зелёная волна сливается с
+                    // фоном плитки, а градиент не даёт полос на нижнем крае.
+                    if (light)
+                    {
+                        using (var sb = new SolidBrush(Color.FromArgb(28, col)))
+                            g.FillPath(sb, fillPath);
+                    }
+                    else
+                    {
+                        using (var br = new LinearGradientBrush(inner,
+                            Color.FromArgb(24, col), Color.FromArgb(64, col), LinearGradientMode.Vertical))
+                            g.FillPath(br, fillPath);
+                    }
                     g.Restore(st);
                 }
             }
@@ -544,8 +584,10 @@ namespace ServiceChecker
                 bool hov = pr.Contains(mouse);
                 float prR = BtnRadius(pr);
                 if (active) FillRound(g, pr, prR, CPillActiveBg);
-                else FillRound(g, pr, prR, hov ? CInsetHover : CInset);
-                DrawStr(g, labels[i], F(11.5f, true), active ? CPillActiveText : CSub, pr, StringAlignment.Center, StringAlignment.Center);
+                else FillRound(g, pr, prR, hov ? (light ? CAccent : CInsetHover) : CInset);
+                DrawStr(g, labels[i], F(11.5f, true),
+                    active ? CPillActiveText : (hov && light ? Color.White : CSub),
+                    pr, StringAlignment.Center, StringAlignment.Center);
                 clickables.Add(new Clickable
                 {
                     Rect = pr,
@@ -560,13 +602,13 @@ namespace ServiceChecker
             // Кнопка обновления: перепроверяет и VPN, и сервисы.
             RectangleF rb = RefreshRect();
             bool rh = rb.Contains(mouse);
-            FillRound(g, rb, BtnRadius(rb), rh && !running ? CInsetHover : CInset);
+            FillRound(g, rb, BtnRadius(rb), rh && !running ? (light ? CAccent : CInsetHover) : CInset);
             float rc = rb.Width / 2f;
             GraphicsState saved = g.Save();
             g.TranslateTransform(rb.X + rc, rb.Y + rc);
             if (running) g.RotateTransform(spinAngle);
             Color ric = running ? (light ? CAccent : Color.White)
-                      : (rh ? CInsetTextHover : (light ? CInsetText : CText));
+                      : (rh ? (light ? Color.White : CInsetTextHover) : (light ? CInsetText : CText));
             DrawGlyph(g, "\uE72C", 13f, ric, new RectangleF(-rc, -rc, rb.Width, rb.Height));
             g.Restore(saved);
             if (!running) clickables.Add(new Clickable
@@ -578,8 +620,8 @@ namespace ServiceChecker
             // Шестерёнка — страница настроек внутри окна.
             RectangleF gr = GearRect();
             bool gh = gr.Contains(mouse);
-            FillRound(g, gr, BtnRadius(gr), gh ? CInsetHover : CInset);
-            DrawGlyph(g, "\uE713", 13f, gh ? (light ? CInsetTextHover : CText) : CSub, gr);
+            FillRound(g, gr, BtnRadius(gr), gh ? (light ? CAccent : CInsetHover) : CInset);
+            DrawGlyph(g, "\uE713", 13f, gh ? (light ? Color.White : CText) : CSub, gr);
             clickables.Add(new Clickable
             {
                 Rect = gr,
@@ -649,16 +691,16 @@ namespace ServiceChecker
             }
             else
             {
-                detail = "обход блокировок YouTube и Discord";
+                detail = "Обход блокировок";
             }
             DrawStr(g, detail, F(11), CSub, new RectangleF(textX, line2Y, textW, 16));
 
             // Кнопка перепроверки: доступна, когда стратегия уже активна или подбор не удался.
             bool canRetest = active || failed;
             bool retestHover = canRetest && retest.Contains(mouse);
-            if (canRetest) FillRound(g, retest, BtnRadius(retest), retestHover ? CInsetHover : CInset);
+            if (canRetest) FillRound(g, retest, BtnRadius(retest), retestHover ? (light ? CAccent : CInsetHover) : CInset);
             Color retestFg = !canRetest ? CMuted
-                           : (retestHover ? CInsetTextHover : (light ? CInsetText : CText));
+                           : (retestHover ? (light ? Color.White : CInsetTextHover) : (light ? CInsetText : CText));
             DrawGlyph(g, "\uE72C", 13f, retestFg, retest);
             if (canRetest)
                 clickables.Add(new Clickable { Rect = retest, Action = delegate { RetestZapret(); } });
@@ -668,8 +710,8 @@ namespace ServiceChecker
             float pillR = BtnRadius(pill);
             if (busy || active)
             {
-                FillRound(g, pill, pillR, pillHover ? CInsetHover : CInset);
-                Color fg = pillHover ? (active ? CRed : CInsetTextHover) : CInsetText;
+                FillRound(g, pill, pillR, pillHover ? (light ? CAccent : CInsetHover) : CInset);
+                Color fg = pillHover ? (light ? Color.White : CInsetTextHover) : CInsetText;
                 DrawStr(g, pillText, F(11.5f, true), fg, pill, StringAlignment.Center, StringAlignment.Center);
             }
             else
@@ -720,8 +762,8 @@ namespace ServiceChecker
         void DrawFormHeaderButton(Graphics g, RectangleF r, string glyph, float glyphPx, Action action)
         {
             bool hover = r.Contains(mouse);
-            FillRound(g, r, BtnRadius(r), hover ? CInsetHover : CInset);
-            DrawGlyph(g, glyph, glyphPx, hover ? (light ? CInsetTextHover : CText) : CSub, r);
+            FillRound(g, r, BtnRadius(r), hover ? (light ? CAccent : CInsetHover) : CInset);
+            DrawGlyph(g, glyph, glyphPx, hover ? (light ? Color.White : CText) : CSub, r);
             clickables.Add(new Clickable { Rect = r, Action = action });
         }
 
@@ -814,8 +856,8 @@ namespace ServiceChecker
         void DrawFormSecondaryButton(Graphics g, RectangleF btn, string text, Action action)
         {
             bool hover = btn.Contains(mouse);
-            FillRound(g, btn, BtnRadius(btn), hover ? CInsetHover : CInset);
-            DrawStr(g, text, F(12, true), hover ? CInsetTextHover : CSub,
+            FillRound(g, btn, BtnRadius(btn), hover ? (light ? CAccent : CInsetHover) : CInset);
+            DrawStr(g, text, F(12, true), hover ? (light ? Color.White : CInsetTextHover) : CSub,
                     btn, StringAlignment.Center, StringAlignment.Center);
             clickables.Add(new Clickable { Rect = btn, Action = action });
         }
@@ -884,12 +926,13 @@ namespace ServiceChecker
 
             // Строка ошибки (примеры заполнения — в placeholder'ах полей).
             if (addErrorText.Length > 0)
-                DrawStr(g, addErrorText, F(10.5f), CRed, new RectangleF(x, y0 + 156, w, 16));
+                DrawStr(g, addErrorText, F(10.5f), CRed, new RectangleF(x, y0 + 150, w, 14));
 
-            // Кнопки: во всю ширину, в колонку — сначала «Добавить», затем «Отмена».
-            DrawFormPrimaryButton(g, new RectangleF(x, y0 + 178, w, FormBtnH), "Добавить",
+            // Кнопки: во всю ширину, в колонку — сначала «Добавить», затем «Отмена»;
+            // отступ от полей — как обычный зазор между элементами формы.
+            DrawFormPrimaryButton(g, new RectangleF(x, y0 + 170, w, FormBtnH), "Добавить",
                 delegate { SubmitAddService(); });
-            DrawFormSecondaryButton(g, new RectangleF(x, y0 + 232, w, FormBtnH), "Отмена",
+            DrawFormSecondaryButton(g, new RectangleF(x, y0 + 224, w, FormBtnH), "Отмена",
                 delegate { CloseAddService(); });
         }
 
@@ -1143,6 +1186,25 @@ namespace ServiceChecker
             }
         }
 
+        // Скелетон-плашка с бегущим бликом: серая подложка + светлая полоса,
+        // движущаяся слева направо (фаза — общая волна окна).
+        void SkelBlock(Graphics g, RectangleF r, float radius)
+        {
+            if (r.Width < 4f || r.Height < 4f) return;
+            FillRound(g, r, radius, CInset);
+            float t = (wavePhase * 0.5f) % 1f;
+            float bandW = 22f;
+            float hx = r.X - bandW + t * (r.Width + bandW * 2f);
+            GraphicsState st = g.Save();
+            using (GraphicsPath clip = RoundRect(r, radius))
+            {
+                g.SetClip(clip, CombineMode.Intersect);
+                using (var b = new SolidBrush(Color.FromArgb(light ? 70 : 55, 255, 255, 255)))
+                    g.FillRectangle(b, hx, r.Y - 1f, bandW, r.Height + 2f);
+            }
+            g.Restore(st);
+        }
+
         void DrawRow(Graphics g, RectangleF row, Target t)
         {
             CheckResult r;
@@ -1151,9 +1213,13 @@ namespace ServiceChecker
             bool hover = listViewport.Contains(mouse) && row.Contains(mouse);
             if (expanded || hover) FillRound(g, row, UiRadius, CCardHover);
 
+            // Скелетон: пока первая проверка не дала результата по сервису.
+            bool skel = r == null && running;
+
             // Основная строка 50 px: иконка 34×34 (поля по 8 px сверху и снизу),
             // название и домен, мини-график, значение и статус.
-            DrawBrandIcon(g, t.Id, new RectangleF(row.X + 10, row.Y + (RowH - 34) / 2f, 34, 34));
+            if (skel) SkelBlock(g, new RectangleF(row.X + 10, row.Y + 8, 34, 34), 9f);
+            else DrawBrandIcon(g, t.Id, new RectangleF(row.X + 10, row.Y + (RowH - 34) / 2f, 34, 34));
 
             float rightEdge = row.Right - 10f;
             RectangleF rightCol = new RectangleF(rightEdge - 104, row.Y + 7, 104, 36);
@@ -1189,8 +1255,16 @@ namespace ServiceChecker
                 }
             }
 
-            DrawStr(g, t.Name, F(13.5f, true), CText, new RectangleF(textX, row.Y + 8, textW, 18));
-            DrawStr(g, t.Host, F(10.5f), CMuted, new RectangleF(textX, row.Y + 26, textW, 15));
+            if (skel)
+            {
+                SkelBlock(g, new RectangleF(textX, row.Y + 10, textW * 0.5f, 12), 6f);
+                SkelBlock(g, new RectangleF(textX, row.Y + 29, textW * 0.32f, 9), 5f);
+            }
+            else
+            {
+                DrawStr(g, t.Name, F(13.5f, true), CText, new RectangleF(textX, row.Y + 8, textW, 18));
+                DrawStr(g, t.Host, F(10.5f), CMuted, new RectangleF(textX, row.Y + 26, textW, 15));
+            }
 
             DrawMiniBars(g, barsArea, t, r);
 
@@ -1223,6 +1297,11 @@ namespace ServiceChecker
                 DrawGlyph(g, "\uE74D", 13f, dh ? Color.White : CRed, delBtn);
                 string sid = t.Id, sname = t.Name;
                 clickables.Add(new Clickable { Rect = delBtn, Action = delegate { AskRemoveService(sid, sname); } });
+            }
+            else if (skel)
+            {
+                SkelBlock(g, new RectangleF(rightCol.X, rightCol.Y, rightCol.Width * 0.55f, 13), 6f);
+                SkelBlock(g, new RectangleF(rightCol.X, rightCol.Y + 19, rightCol.Width * 0.75f, 10), 5f);
             }
             else
             {
