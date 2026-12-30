@@ -25,8 +25,9 @@ namespace ServiceChecker
 
         public class Info
         {
-            public string Commit; // полный SHA HEAD основной ветки
-            public string Tag;    // tag_name последнего релиза (может быть null)
+            public string Commit;      // полный SHA HEAD основной ветки
+            public string Tag;         // tag_name последнего релиза (может быть null)
+            public string PublishedAt; // published_at последнего релиза (может быть null)
         }
 
         // Запрашивает HEAD ветки main и последний релиз. null — сеть/API недоступны.
@@ -34,7 +35,14 @@ namespace ServiceChecker
         {
             string sha = GetJsonString(ApiCommitsUrl, "sha");
             if (sha == null) return null;
-            return new Info { Commit = sha, Tag = GetReleaseTag() };
+            var info = new Info { Commit = sha };
+            string body = HttpGet(ApiReleaseUrl);
+            if (body != null)
+            {
+                info.Tag = ParseJsonString(body, "tag_name");
+                info.PublishedAt = ParseJsonString(body, "published_at");
+            }
+            return info;
         }
 
         public static bool IsNewer(Info info)
@@ -43,9 +51,23 @@ namespace ServiceChecker
             string mine = BuildInfo.Commit;
             if (string.IsNullOrEmpty(mine) || mine == "unknown" || mine == "dev") return false;
             // mine — короткий SHA из git rev-parse --short, info.Commit — полный.
-            return info.Commit.Length < mine.Length ||
+            bool commitDiffers = info.Commit.Length < mine.Length ||
                    string.Compare(info.Commit, 0, mine, 0, mine.Length,
                        StringComparison.OrdinalIgnoreCase) != 0;
+            if (!commitDiffers) return false;
+            // Защита от «ложного» обновления: если в main есть коммиты, но нового
+            // релиза ещё нет, скачался бы старый exe и приложение предлагало бы
+            // обновиться по кругу. Предлагаем только если последний релиз новее
+            // сборки (published_at > BuildTime). Если даты не парсятся — верим
+            // сравнению commit'ов.
+            DateTimeOffset rel, built;
+            if (info.PublishedAt != null && BuildInfo.BuildTime != null &&
+                DateTimeOffset.TryParse(info.PublishedAt, out rel) &&
+                DateTimeOffset.TryParse(BuildInfo.BuildTime, out built))
+            {
+                return rel > built;
+            }
+            return true;
         }
 
         // Скачивает свежий exe из последнего релиза. true — файл готов к подмене.
@@ -101,7 +123,11 @@ namespace ServiceChecker
 
         static string GetJsonString(string url, string field)
         {
-            string body = HttpGet(url);
+            return ParseJsonString(HttpGet(url), field);
+        }
+
+        static string ParseJsonString(string body, string field)
+        {
             if (body == null) return null;
             try
             {
@@ -111,11 +137,6 @@ namespace ServiceChecker
             }
             catch { }
             return null;
-        }
-
-        static string GetReleaseTag()
-        {
-            return GetJsonString(ApiReleaseUrl, "tag_name");
         }
 
         static string HttpGet(string url)

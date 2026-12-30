@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -109,6 +110,7 @@ def write_build_info() -> None:
     commit = git("rev-parse", "--short", "HEAD") or "unknown"
     git("fetch", "--tags", "--quiet")  # теги для версии; без сети просто пропустится
     version = git("describe", "--tags", "--always") or commit
+    build_time = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     src = ROOT / "src" / "BuildInfo.cs"
     src.write_text(
         "namespace ServiceChecker\n"
@@ -118,6 +120,7 @@ def write_build_info() -> None:
         "    {\n"
         f'        public const string Commit = "{commit}";\n'
         f'        public const string Version = "{version}";\n'
+        f'        public const string BuildTime = "{build_time}";\n'
         "    }\n"
         "}\n",
         encoding="utf-8")
