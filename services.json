@@ -1,0 +1,57 @@
+{
+  "defaults": {
+    "timeout": 6,
+    "speed": false,
+    "speed_bytes": 2000000,
+    "min_speed": 2,
+    "workers": 8,
+    "interval_sec": 600,
+    "theme": "dark",
+    "zapret": false,
+    "zapret_strategy": "ALT"
+  },
+  "targets": [
+    {
+      "id": "ytimg",
+      "name": "YouTube CDN",
+      "host": "i.ytimg.com",
+      "port": 443,
+      "path": "/vi/dQw4w9WgXcQ/hqdefault.jpg"
+    },
+    {
+      "id": "discord",
+      "name": "Discord",
+      "host": "discord.com",
+      "port": 443,
+      "path": "/"
+    },
+    {
+      "id": "instagram",
+      "name": "Instagram",
+      "host": "www.instagram.com",
+      "port": 443,
+      "path": "/"
+    },
+    {
+      "id": "facebook",
+      "name": "Facebook",
+      "host": "www.facebook.com",
+      "port": 443,
+      "path": "/"
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram",
+      "host": "web.telegram.org",
+      "port": 443,
+      "path": "/"
+    },
+    {
+      "id": "whatsapp",
+      "name": "WhatsApp",
+      "host": "web.whatsapp.com",
+      "port": 443,
+      "path": "/"
+    }
+  ]
+}

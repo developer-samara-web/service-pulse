@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ServicePulse — монитор доступности сервисов и обход блокировок</title>
+<link rel="icon" href="favicon.ico">
+<meta name="description" content="ServicePulse — компактное приложение для Windows: проверка доступности сервисов, управление VPN и обход DPI-блокировок YouTube и Discord.">
+<style>
+  :root {
+    --bg: #0b0c0f;
+    --card: #16181d;
+    --border: #23262f;
+    --text: #f4f6f9;
+    --sub: #8d93a0;
+    --accent: #4593f8;
+    --green: #3ddc84;
+    --red: #ff605c;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+  header {
+    padding: 28px 0;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 20px; }
+  .logo img { width: 36px; height: 36px; border-radius: 10px; }
+  .btn {
+    display: inline-block;
+    background: var(--accent); color: #fff;
+    padding: 10px 22px; border-radius: 10px;
+    text-decoration: none; font-weight: 600;
+    transition: filter .15s;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+
+  .hero { text-align: center; padding: 72px 0 56px; }
+  .hero h1 { font-size: 44px; line-height: 1.15; margin-bottom: 18px; }
+  .hero h1 span { color: var(--accent); }
+  .hero p { color: var(--sub); font-size: 18px; max-width: 640px; margin: 0 auto 32px; }
+  .hero .actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+
+  .badges { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 26px; }
+  .badge {
+    background: var(--card); border: 1px solid var(--border);
+    padding: 6px 14px; border-radius: 999px; font-size: 13px; color: var(--sub);
+  }
+
+  section { padding: 48px 0; }
+  h2 { font-size: 28px; margin-bottom: 8px; }
+  .section-sub { color: var(--sub); margin-bottom: 32px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px;
+  }
+  .card h3 { font-size: 17px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+  .card p { color: var(--sub); font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+
+  .steps { counter-reset: step; }
+  .step {
+    display: flex; gap: 18px; padding: 18px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .step:last-child { border-bottom: none; }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    width: 32px; height: 32px; flex: none;
+    border-radius: 10px; background: var(--accent);
+    color: #fff; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .step h3 { font-size: 16px; }
+  .step p { color: var(--sub); font-size: 14px; }
+
+  .verdicts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .verdict {
+    padding: 8px 16px; border-radius: 10px; font-size: 14px; font-weight: 600;
+    border: 1px solid var(--border); background: var(--card);
+  }
+  .verdict.ok { color: var(--green); }
+  .verdict.bad { color: var(--red); }
+  .verdict.warn { color: #f5c542; }
+
+  .cta {
+    text-align: center; padding: 64px 0;
+  }
+  .cta h2 { font-size: 32px; margin-bottom: 12px; }
+  .cta p { color: var(--sub); margin-bottom: 28px; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 28px 0; color: var(--sub); font-size: 14px;
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  }
+  footer a { color: var(--sub); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="logo"><img src="favicon.ico" alt="ServicePulse"> ServicePulse</div>
+  <a class="btn" href="https://github.com/developer-samara-web/service-pulse/releases/latest">Скачать</a>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <h1>Всё о доступности сети —<br>в одном <span>компактном окне</span></h1>
+    <p>ServicePulse проверяет доступность сервисов, управляет VPN и обходит DPI-блокировки YouTube и Discord. Один exe-файл, без установки и зависимостей.</p>
+    <div class="actions">
+      <a class="btn" href="https://github.com/developer-samara-web/service-pulse/releases/latest">Скачать для Windows</a>
+      <a class="btn ghost" href="https://github.com/developer-samara-web/service-pulse">Исходный код</a>
+    </div>
+    <div class="badges">
+      <span class="badge">Windows 10 / 11</span>
+      <span class="badge">~1,9 МБ</span>
+      <span class="badge">Без установки</span>
+      <span class="badge">Открытый код (MIT-рантайм)</span>
+    </div>
+  </div>
+</div>
+
+<section>
+  <div class="wrap">
+    <h2>Что умеет</h2>
+    <p class="section-sub">Три инструмента в одном приложении — проверка, VPN и обход блокировок.</p>
+    <div class="grid">
+      <div class="card">
+        <h3><span class="dot" style="background:var(--accent)"></span>Проверка сервисов</h3>
+        <p>YouTube, Discord, Telegram, Instagram и свои сервисы. Пошаговая диагностика: DNS → TCP → TLS → HTTP → скорость с понятным вердиктом по каждому этапу.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:var(--green)"></span>Управление VPN</h3>
+        <p>Статус, IP сервера и кнопка «Включить»/«Отключить» — для AmneziaVPN и других клиентов. Индикатор остатка дней подписки.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:var(--red)"></span>Обход блокировок</h3>
+        <p>Встроенный zapret с автоподбором рабочей стратегии из 24 вариантов. YouTube и Discord снова работают — в один клик.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:#f5c542"></span>Мини-панель</h3>
+        <p>Компактная панель в углу экрана: статусы VPN и Zapret, текущая скорость. Не мешает работать.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:var(--sub)"></span>Трей и уведомления</h3>
+        <p>Работает в фоне, проверяет сервисы каждые 10 минут и сообщает, если что-то перестало открываться.</p>
+      </div>
+      <div class="card">
+        <h3><span class="dot" style="background:#b07cf5"></span>Две темы и экспорт</h3>
+        <p>Тёмная и светлая тема в стиле samara.fun. Экспорт результатов в JSON и CSV.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Как это работает</h2>
+    <p class="section-sub">Запустил — и сразу видно, что с сетью.</p>
+    <div class="card steps">
+      <div class="step">
+        <div><h3>Скачайте и запустите</h3><p>Один файл ServicePulse.exe. При первом запуске Windows попросит подтверждение UAC — права администратора нужны для обхода DPI-блокировок.</p></div>
+      </div>
+      <div class="step">
+        <div><h3>Смотрите статусы</h3><p>Карточки VPN и Zapret сверху, список сервисов снизу. Клик по сервису показывает подробную диагностику — на каком именно этапе всё сломалось.</p></div>
+      </div>
+      <div class="step">
+        <div><h3>Чините в один клик</h3><p>Кнопка «Включить» на карточке Zapret сама подберёт рабочую стратегию обхода. Кнопка VPN отключит или включит туннель.</p></div>
+      </div>
+      <div class="step">
+        <div><h3>Работайте дальше</h3><p>Сверните окно в мини-панель или трей — приложение продолжит следить за сетью и сообщит о проблемах.</p></div>
+      </div>
+    </div>
+    <div class="verdicts" style="margin-top:24px">
+      <span class="verdict ok">↗ доступен</span>
+      <span class="verdict warn">↗ замедлен</span>
+      <span class="verdict bad">↘ SNI-блок</span>
+      <span class="verdict bad">↘ заглушка провайдера</span>
+      <span class="verdict bad">↘ нет DNS</span>
+    </div>
+  </div>
+</section>
+
+<div class="cta">
+  <div class="wrap">
+    <h2>Скачайте ServicePulse</h2>
+    <p>Бесплатно, открытый код, один exe-файл.</p>
+    <a class="btn" href="https://github.com/developer-samara-web/service-pulse/releases/latest">Скачать для Windows</a>
+  </div>
+</div>
+
+<footer>
+  <div class="wrap" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;width:100%">
+    <span>© 2025 ServicePulse · developer-samara-web</span>
+    <span>
+      <a href="https://github.com/developer-samara-web/service-pulse">GitHub</a> ·
+      <a href="https://github.com/developer-samara-web/service-pulse#readme">README</a> ·
+      <a href="https://github.com/Flowseal/zapret-discord-youtube">zapret (Flowseal)</a>
+    </span>
+  </div>
+</footer>
+
+</body>
+</html>

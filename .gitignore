@@ -1,0 +1,13 @@
+# Собранный exe распространяется через GitHub Releases
+ServicePulse.exe
+ServiceChecker.exe
+dist/
+
+# Распакованный рантайм zapret (создаётся при первом запуске)
+zapret/
+
+# Служебное
+__pycache__/
+*.pyc
+*.bak
+.vs/
