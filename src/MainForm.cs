@@ -157,6 +157,7 @@ namespace ServiceChecker
         bool zapretRefreshPending;
         bool exiting;
         bool trayHintShown;
+        bool updatePromptShown;   // авто-проверка обновлений уже предлагала установку
 
         public static int dbgTicks, dbgRenders;
 
@@ -235,6 +236,7 @@ namespace ServiceChecker
                 // (или заново подбираем рабочую, если она перестала работать).
                 if (cfg.Settings.Zapret && zapret != null) zapret.Start(cfg.Settings.ZapretStrategy);
                 RenderLayered();
+                StartUpdateCheck(false); // фоновая проверка новых коммитов в гите
             };
 
             // Поля страницы «Новый сервис» — три TextBox поверх окна,
@@ -1146,6 +1148,7 @@ namespace ServiceChecker
             tm.Items.Add(MenuEntry("Открыть", "\uE73F", true, delegate { RestoreFromTray(); }));
             tm.Items.Add(MenuEntry("Мини-панель", "\uE921", false, delegate { ToggleMiniPanel(); }));
             tm.Items.Add(MenuEntry("Проверить сейчас", "\uE72C", false, delegate { StartCheck(); }));
+            tm.Items.Add(MenuEntry("Проверить обновления…", "\uE898", false, delegate { StartUpdateCheck(true); }));
             tm.Items.Add(MenuEntry(ZapretMenuText(), "\uE774", false, delegate { ZapretMenuAction(); }));
             tm.Items.Add(MenuEntry(light ? "Тёмная тема" : "Светлая тема", light ? "\uE708" : "\uE706",
                 false, delegate { ToggleTheme(); }));
@@ -1441,6 +1444,96 @@ namespace ServiceChecker
             return id;
         }
 
+        // ------------------------------------------------------------------
+        // Обновления: фоновая проверка HEAD репозитория (auto) или по меню
+        // (manual). Если коммит сборки устарел — предлагаем скачать свежий
+        // exe из последнего релиза и перезапустить приложение.
+        // ------------------------------------------------------------------
+
+        void StartUpdateCheck(bool manual)
+        {
+            var t = new System.Threading.Thread((System.Threading.ThreadStart)delegate
+            {
+                if (!manual) System.Threading.Thread.Sleep(8000);
+                UpdateCheck.Info info = null;
+                try { info = UpdateCheck.Check(); } catch { }
+                if (!IsHandleCreated) return;
+                if (info == null)
+                {
+                    if (manual) BeginInvoke(new Action(delegate
+                    {
+                        MessageBox.Show(this, "Не удалось проверить обновления — нет связи с github.com.",
+                            Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }));
+                    return;
+                }
+                if (!UpdateCheck.IsNewer(info))
+                {
+                    if (manual) BeginInvoke(new Action(delegate
+                    {
+                        MessageBox.Show(this, "Установлена последняя версия" +
+                            (BuildInfo.Version != "unknown" ? " (" + BuildInfo.Version + ")" : "") + ".",
+                            Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }));
+                    return;
+                }
+                BeginInvoke(new Action(delegate { PromptInstallUpdate(info); }));
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        void PromptInstallUpdate(UpdateCheck.Info info)
+        {
+            if (updatePromptShown || exiting) return;
+            updatePromptShown = true;
+            string ver = info.Tag ?? BuildInfo.Version;
+            DialogResult r = MessageBox.Show(this,
+                "Доступна новая версия" + (string.IsNullOrEmpty(ver) ? "" : " " + ver) +
+                ".\n\nСкачать и установить обновление? Приложение будет перезапущено.",
+                Program.AppName, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (r != DialogResult.Yes) return;
+            DownloadAndApplyUpdate();
+        }
+
+        void DownloadAndApplyUpdate()
+        {
+            string dir = Path.GetDirectoryName(Application.ExecutablePath);
+            string dest = Path.Combine(dir, "ServicePulse.update.exe");
+            UseWaitCursor = true;
+            var t = new System.Threading.Thread((System.Threading.ThreadStart)delegate
+            {
+                bool ok = false;
+                string err = null;
+                try { ok = UpdateCheck.DownloadUpdate(dest); }
+                catch (Exception ex) { err = ex.Message; }
+                if (!IsHandleCreated) return;
+                BeginInvoke(new Action(delegate
+                {
+                    UseWaitCursor = false;
+                    if (!ok)
+                    {
+                        MessageBox.Show(this, "Не удалось скачать обновление" +
+                            (err != null ? ":\n" + err : "."),
+                            Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    MessageBox.Show(this, "Обновление скачано. Приложение будет перезапущено.",
+                        Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    try { UpdateCheck.ApplyUpdate(dest); }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, "Не удалось запустить обновление:\n" + ex.Message,
+                            Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    ExitApp();
+                }));
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
         void BuildMenu()
         {
             ContextMenuStrip old = menu;
@@ -1452,6 +1545,7 @@ namespace ServiceChecker
             menu.Font = MenuFont;
 
             AddMenuItem("Проверить снова   (F5)", "\uE72C", false, delegate { StartCheck(); });
+            AddMenuItem("Проверить обновления…", "\uE898", false, delegate { StartUpdateCheck(true); });
             AddMenuItem(ZapretMenuText(), "\uE774", false, delegate { ZapretMenuAction(); });
             menu.Items.Add(new ToolStripSeparator());
             AddMenuItem("Настройки", "\uE713", false, delegate { ToggleSettings(); });

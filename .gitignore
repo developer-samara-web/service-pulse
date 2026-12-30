@@ -11,6 +11,12 @@ __pycache__/
 *.pyc
 *.bak
 
+# Локальный пользовательский конфиг (шаблон — services.template.json)
+/services.json
+
+# Сгенерированный build.py (commit/version сборки)
+src/BuildInfo.cs
+
 # Исходник логотипа (в docs/ лежит оптимизированная копия)
 logo.png
 .vs/

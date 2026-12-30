@@ -39,6 +39,8 @@ SOURCES = [
     "src/VpnControl.cs",
     "src/Zapret.cs",
     "src/ZapretStrategies.cs",
+    "src/UpdateCheck.cs",
+    "src/BuildInfo.cs",
 ]
 
 REFERENCES = ["System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
@@ -91,13 +93,44 @@ def pack_runtime(dest: Path) -> None:
             shutil.copyfileobj(src, gz, 1024 * 1024)
 
 
+def git(*args: str) -> str:
+    """Git-команда в корне проекта; при любой ошибке — пустая строка."""
+    try:
+        r = subprocess.run(["git", "-C", str(ROOT), *args],
+                           capture_output=True, text=True, timeout=15)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    except Exception:
+        return ""
+
+
+def write_build_info() -> None:
+    """Генерирует src/BuildInfo.cs: commit и версия (git describe) сборки.
+    Используется проверкой обновлений — сравнивает свой commit с HEAD репозитория."""
+    commit = git("rev-parse", "--short", "HEAD") or "unknown"
+    git("fetch", "--tags", "--quiet")  # теги для версии; без сети просто пропустится
+    version = git("describe", "--tags", "--always") or commit
+    src = ROOT / "src" / "BuildInfo.cs"
+    src.write_text(
+        "namespace ServiceChecker\n"
+        "{\n"
+        "    // Сгенерировано build.py — не редактировать вручную.\n"
+        "    static class BuildInfo\n"
+        "    {\n"
+        f'        public const string Commit = "{commit}";\n'
+        f'        public const string Version = "{version}";\n'
+        "    }\n"
+        "}\n",
+        encoding="utf-8")
+
+
 def main() -> int:
+    write_build_info()
     missing = [s for s in SOURCES if not (ROOT / s).exists()]
     if missing:
         print("Не найдены исходники:", ", ".join(missing))
         return 1
-    if not (ROOT / "services.json").exists():
-        print("Не найден services.json")
+    if not (ROOT / "services.template.json").exists():
+        print("Не найден services.template.json")
         return 1
     if not (RUNTIME_DIR / "bin" / "winws2.exe").exists():
         print("Не найден рантайм zapret (zapret-runtime/bin/winws2.exe)")
@@ -119,7 +152,7 @@ def main() -> int:
             f"-out:{out}",
             *[f"-r:{r}" for r in find_references(csc)],
             "-win32manifest:src/app.manifest",
-            "-resource:services.json,services.json",
+            "-resource:services.template.json,services.json",
             f"-resource:{runtime_gz},{RUNTIME_RESOURCE}",
         ]
         if (ROOT / "app.ico").exists():
