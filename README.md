@@ -2,6 +2,8 @@
 
 Нативное приложение для Windows (C# WinForms, один exe ~1,9 МБ, без внешних зависимостей), которое следит за доступностью сервисов и помогает обходить блокировки.
 
+![ServicePulse](docs/screenshot.png)
+
 ## Что умеет
 
 - **Проверка доступности сервисов** — YouTube, Discord, Instagram, Facebook, Telegram, WhatsApp, Viber, Twitch, ChatGPT и свои сервисы. Пошаговая диагностика: DNS → TCP → TLS (SNI) → HTTP → скорость, с понятным вердиктом («доступен», «SNI-блок», «замедлен» и т.д.).

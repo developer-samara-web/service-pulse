@@ -136,10 +136,10 @@ namespace ServiceChecker
         bool vpnBusy;               // идёт переключение VPN (служба/адаптер/клиент)
         RectangleF vpnPillRect = RectangleF.Empty; // кнопка-пилюля VPN из последней отрисовки
 
-        // Страница «Настройки» внутри карточки «Мои сервисы» — параметры VPN.
+        // Страница «Настройки» внутри карточки «Мои сервисы» — дата подписки VPN.
         bool showSettings;
-        TextBox setIpEdit, setUntilEdit;
-        Label setIpPh, setUntilPh;   // placeholder'ы поверх пустых полей
+        TextBox setUntilEdit;
+        Label setUntilPh;          // placeholder поверх пустого поля
         int setFocusField = -1;
         string setErrorText = "";
         int setErrorField = -1;
@@ -262,8 +262,7 @@ namespace ServiceChecker
             addNameEdit = MakeAddServiceBox(1);
             addPathEdit = MakeAddServiceBox(2);
 
-            // Поля страницы «Настройки» — IP сервера VPN и дата подписки.
-            setIpEdit = MakeSettingsBox(0);
+            // Поле страницы «Настройки» — дата окончания подписки VPN.
             setUntilEdit = MakeSettingsBox(1);
 
             // Поля формы редактирования сервиса (название + адрес) —
@@ -312,7 +311,7 @@ namespace ServiceChecker
         {
             Label ph;
             TextBox tb = MakeInputTextBox(index == 0 ? "Например, 1.2.3.4" : "ГГГГ-ММ-ДД — выбор в календаре", 120, out ph);
-            if (index == 0) setIpPh = ph; else setUntilPh = ph;
+            setUntilPh = ph;
             tb.TabIndex = index;
             // Дату подписки вводим только через календарь — поле read-only.
             if (index == 1) tb.ReadOnly = true;
@@ -366,7 +365,6 @@ namespace ServiceChecker
             UpdatePlaceholder(addHostEdit, addHostPh);
             UpdatePlaceholder(addNameEdit, addNamePh);
             UpdatePlaceholder(addPathEdit, addPathPh);
-            UpdatePlaceholder(setIpEdit, setIpPh);
             UpdatePlaceholder(setUntilEdit, setUntilPh);
             UpdatePlaceholder(editNameEdit, editNamePh);
             UpdatePlaceholder(editHostEdit, editHostPh);
@@ -374,7 +372,7 @@ namespace ServiceChecker
 
         void BringPlaceholdersToFront()
         {
-            Label[] phs = { addHostPh, addNamePh, addPathPh, setIpPh, setUntilPh, editNamePh, editHostPh };
+            Label[] phs = { addHostPh, addNamePh, addPathPh, setUntilPh, editNamePh, editHostPh };
             for (int i = 0; i < phs.Length; i++)
                 if (phs[i] != null && phs[i].Visible) phs[i].BringToFront();
         }
@@ -383,8 +381,8 @@ namespace ServiceChecker
         // поэтому перекрашиваем их вручную вместе с перерисовкой формы).
         void ApplyInputTheme()
         {
-            TextBox[] boxes = { addHostEdit, addNameEdit, addPathEdit, setIpEdit, setUntilEdit, editNameEdit, editHostEdit };
-            Label[] phs = { addHostPh, addNamePh, addPathPh, setIpPh, setUntilPh, editNamePh, editHostPh };
+            TextBox[] boxes = { addHostEdit, addNameEdit, addPathEdit, setUntilEdit, editNameEdit, editHostEdit };
+            Label[] phs = { addHostPh, addNamePh, addPathPh, setUntilPh, editNamePh, editHostPh };
             for (int i = 0; i < boxes.Length; i++)
             {
                 if (boxes[i] != null)
@@ -882,16 +880,14 @@ namespace ServiceChecker
             setErrorField = -1;
             setSavedHint = "";
             setFocusField = -1;
-            setIpEdit.Text = cfg.Settings.VpnIp ?? "";
             setUntilEdit.Text = cfg.Settings.VpnUntil ?? "";
             autostartOn = ReadAutostart();
             PositionSettingsBoxes();
-            setIpEdit.Visible = setUntilEdit.Visible = true;
-            setIpPh.Visible = setUntilPh.Visible = true;
-            setIpEdit.BringToFront();
+            setUntilEdit.Visible = true;
+            setUntilPh.Visible = true;
             setUntilEdit.BringToFront();
             BringPlaceholdersToFront();
-            setIpEdit.Focus();
+            setUntilEdit.Focus();
             UpdatePlaceholders();
             Invalidate();
         }
@@ -900,8 +896,8 @@ namespace ServiceChecker
         {
             if (!showSettings) return;
             showSettings = false;
-            setIpEdit.Visible = setUntilEdit.Visible = false;
-            setIpPh.Visible = setUntilPh.Visible = false;
+            setUntilEdit.Visible = false;
+            setUntilPh.Visible = false;
             setFocusField = -1;
             ClosePopups();
             Invalidate();
@@ -910,16 +906,14 @@ namespace ServiceChecker
         void PositionSettingsBoxes()
         {
             RectangleF card = WatchlistCardRect();
-            RectangleF[] fs = SettingsFieldRects(card);
-            PlaceInput(setIpEdit, setIpPh, fs[0]);
-            PlaceInput(setUntilEdit, setUntilPh, fs[1]);
+            RectangleF fr = SettingsFieldRect(card);
+            PlaceInput(setUntilEdit, setUntilPh, fr);
         }
 
         void FocusSettingsField(int index)
         {
-            TextBox[] boxes = { setIpEdit, setUntilEdit };
-            if (index < 0 || index > 1) return;
-            boxes[index].Focus();
+            if (index != 1) return;
+            setUntilEdit.Focus();
         }
 
         void OnSettingsKeyDown(object sender, KeyEventArgs e)
@@ -931,21 +925,6 @@ namespace ServiceChecker
 
         void SaveSettings()
         {
-            string ip = (setIpEdit.Text ?? "").Trim();
-            if (ip.Length > 0)
-            {
-                IPAddress addr;
-                if (!IPAddress.TryParse(ip, out addr))
-                {
-                    setErrorText = "Некорректный IP-адрес.";
-                    setErrorField = 0;
-                    FocusSettingsField(0);
-                    Invalidate();
-                    return;
-                }
-                ip = addr.ToString();
-            }
-
             string untilRaw = (setUntilEdit.Text ?? "").Trim();
             string until = "";
             if (untilRaw.Length > 0)
@@ -965,11 +944,9 @@ namespace ServiceChecker
             try
             {
                 Config fresh = Config.Load();
-                fresh.Settings.VpnIp = ip;
                 fresh.Settings.VpnUntil = until;
                 fresh.Settings.Autostart = autostartOn;
                 Config.Save(fresh);
-                cfg.Settings.VpnIp = fresh.Settings.VpnIp;
                 cfg.Settings.VpnUntil = fresh.Settings.VpnUntil;
                 cfg.Settings.Autostart = fresh.Settings.Autostart;
             }
@@ -1127,6 +1104,21 @@ namespace ServiceChecker
         {
             get { return zapret != null ? zapret.Snapshot() : new ZapretStatus(); }
         }
+
+        // Кнопки включения/отключения на карточках мини-панели (появляются при наведении).
+        internal void ToggleVpnMini()
+        {
+            VpnControlTarget ctl = vpn != null ? vpn.Control : null;
+            if (ctl == null || ctl.Kind == 0) return;
+            ToggleVpn(ctl);
+        }
+
+        internal void ToggleZapretMini()
+        {
+            ToggleZapret();
+        }
+
+        internal bool VpnBusyMini { get { return vpnBusy; } }
 
         // ------------------------------------------------------------------
         // Zapret: обход блокировок YouTube и Discord

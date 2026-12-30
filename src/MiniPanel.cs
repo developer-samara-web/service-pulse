@@ -15,7 +15,7 @@ namespace ServiceChecker
     // Кнопок управления (отключения/остановки) в панели нет — только статусы.
     class MiniPanel : Form
     {
-        public const int MW = 106, MH = 102;
+        public const int MW = 132, MH = 102;
 
         readonly MainForm owner;
         bool light;
@@ -43,6 +43,13 @@ namespace ServiceChecker
 
         bool leftDown, dragged;
         Point dragStart;
+
+        // Наведение на карточки статусов: при hover поверх иконки появляется
+        // кнопка включения/отключения VPN или Zapret. Прямоугольники хранятся
+        // в логических координатах и обновляются при каждой отрисовке.
+        bool hoverVpn, hoverZap;
+        RectangleF vpnCardRectL, zapCardRectL;
+        RectangleF vpnBtnRectL, zapBtnRectL;
 
         // Полупрозрачность панели: 0.55 в обычном состоянии, 1.0 при наведении.
         bool hoverTarget;
@@ -93,7 +100,12 @@ namespace ServiceChecker
             };
 
             MouseEnter += delegate { hoverTarget = true; };
-            MouseLeave += delegate { hoverTarget = false; };
+            MouseLeave += delegate
+            {
+                hoverTarget = false;
+                hoverVpn = hoverZap = false;
+                Cursor = Cursors.SizeAll;
+            };
             MouseDown += OnPanelMouseDown;
             MouseMove += OnPanelMouseMove;
             MouseUp += OnPanelMouseUp;
@@ -268,6 +280,23 @@ namespace ServiceChecker
         // Ввод: перетаскивание, клик для открытия окна, меню по правой кнопке
         // ------------------------------------------------------------------
 
+        // Наведение на карточки статусов: запоминает, над какой карточкой
+        // курсор, и перерисовывает панель, когда набор изменился.
+        void UpdateHover(Point clientPt)
+        {
+            PointF lp = new PointF(clientPt.X / S, clientPt.Y / S);
+            bool hv = vpnCardRectL.Contains(lp);
+            bool hz = zapCardRectL.Contains(lp);
+            bool overBtn = (hv && vpnBtnRectL.Contains(lp)) || (hz && zapBtnRectL.Contains(lp));
+            Cursor = overBtn ? Cursors.Hand : Cursors.SizeAll;
+            if (hv != hoverVpn || hz != hoverZap)
+            {
+                hoverVpn = hv;
+                hoverZap = hz;
+                if (Visible) RenderLayered();
+            }
+        }
+
         void OnPanelMouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Right)
@@ -278,6 +307,7 @@ namespace ServiceChecker
                 return;
             }
             if (e.Button != MouseButtons.Left) return;
+            UpdateHover(e.Location);
             leftDown = true;
             dragged = false;
             dragStart = PointToScreen(e.Location);
@@ -285,6 +315,7 @@ namespace ServiceChecker
 
         void OnPanelMouseMove(object sender, MouseEventArgs e)
         {
+            UpdateHover(e.Location);
             if (!leftDown || dragged) return;
             Point p = PointToScreen(e.Location);
             int dx = Math.Abs(p.X - dragStart.X), dy = Math.Abs(p.Y - dragStart.Y);
@@ -305,7 +336,12 @@ namespace ServiceChecker
             bool click = leftDown && !dragged;
             leftDown = false;
             dragged = false;
-            if (click && owner != null) owner.RestoreFromTray();
+            if (!click || owner == null) return;
+            // Клик по кнопке на карточке — действие, остальное — открыть окно.
+            PointF lp = new PointF(e.X / S, e.Y / S);
+            if (hoverVpn && vpnBtnRectL.Contains(lp)) owner.ToggleVpnMini();
+            else if (hoverZap && zapBtnRectL.Contains(lp)) owner.ToggleZapretMini();
+            else owner.RestoreFromTray();
         }
 
         // ------------------------------------------------------------------
@@ -547,6 +583,57 @@ namespace ServiceChecker
             DrawIconTile(g, card, glyph, iconCol);
         }
 
+        // Кнопка действия при наведении на карточку статуса: квадратная
+        // «таблетка» с глифом Segoe MDL2 по центру карточки поверх иконки.
+        // Возвращает её прямоугольник (логические координаты).
+        RectangleF DrawHoverButton(Graphics g, RectangleF card, string glyph, Color bg, bool enabled)
+        {
+            const float sz = 30f;
+            RectangleF b = new RectangleF(card.X + (card.Width - sz) / 2f,
+                card.Y + (card.Height - sz) / 2f, sz, sz);
+            Color fill = enabled ? bg
+                : (light ? Color.FromArgb(206, 214, 226) : Color.FromArgb(52, 57, 70));
+            using (GraphicsPath p = RoundRect(b, 10f))
+                using (var br = new SolidBrush(fill)) g.FillPath(br, p);
+            Color tc = enabled ? Color.White
+                : (light ? Color.FromArgb(140, 152, 170) : Color.FromArgb(140, 146, 160));
+            DrawGlyph(g, glyph, 15f, tc, b);
+            return b;
+        }
+
+        // Глиф кнопки VPN: null — управление недоступно, кнопки нет.
+        // Включён → красная «питание» (выключить), выключен → синяя.
+        string VpnBtnGlyph(out Color bg, out bool enabled)
+        {
+            bg = CAccent; enabled = true;
+            VpnControlTarget ctl = vpn != null ? vpn.Control : null;
+            if (ctl == null || ctl.Kind == 0) return null;
+            if (owner != null && owner.VpnBusyMini) { bg = CMuted; enabled = false; return "\uE7E8"; }
+            if (ctl.On) bg = light ? Color.FromArgb(229, 57, 53) : Color.FromArgb(255, 96, 92);
+            return "\uE7E8";
+        }
+
+        // Глиф кнопки Zapret: «стоп» во время подбора, «питание» для вкл/выкл,
+        // «обновить» при ошибке (повторить подбор).
+        string ZapretBtnGlyph(out Color bg, out bool enabled)
+        {
+            bg = CAccent; enabled = true;
+            string st = zap != null ? zap.State : ZapretStates.Off;
+            bool busy = zap != null && zap.Busy;
+            if (busy)
+            {
+                bg = light ? Color.FromArgb(217, 119, 6) : Color.FromArgb(245, 166, 35);
+                return "\uE71A";
+            }
+            if (st == ZapretStates.Active)
+            {
+                bg = light ? Color.FromArgb(229, 57, 53) : Color.FromArgb(255, 96, 92);
+                return "\uE7E8";
+            }
+            if (st == ZapretStates.Failed) return "\uE72C";
+            return "\uE7E8";
+        }
+
         // Карточка скорости: только значение без подписей, по центру.
         void DrawSpeedCard(Graphics g, RectangleF card)
         {
@@ -579,12 +666,12 @@ namespace ServiceChecker
                 PointF last = wavePts[wavePts.Count - 1];
                 path.AddLine(last.X, last.Y, card.X + 1f, bottom);
                 path.CloseFigure();
-                // Клип — внутренняя кромка со скруглением, концентричным обводке:
-                // отступ 1.2 px и радиус CardR-1.2, иначе заливка «съедает»
-                // обводку по углам и видны пиксели.
-                RectangleF inner = new RectangleF(card.X + 1.2f, card.Y + 1.2f,
-                    card.Width - 2.4f, card.Height - 2.4f);
-                using (GraphicsPath clip = RoundRect(inner, Math.Max(2f, radius - 1.2f)))
+                // Клип — внутренняя кромка обводки (inset 1 px, радиус CardR-1):
+                // концентрична рамке, иначе по углам видно кольцо фона —
+                // «пиксели» и съеденная обводка.
+                RectangleF inner = new RectangleF(card.X + 1f, card.Y + 1f,
+                    card.Width - 2f, card.Height - 2f);
+                using (GraphicsPath clip = RoundRect(inner, Math.Max(2f, radius - 1f)))
                 {
                     GraphicsState st = g.Save();
                     g.SetClip(clip, CombineMode.Intersect);
@@ -616,10 +703,12 @@ namespace ServiceChecker
                 PointF last = wavePts[wavePts.Count - 1];
                 path.AddLine(last.X, last.Y, right, card.Bottom);
                 path.CloseFigure();
-                // Клип — внутренняя кромка со скруглением, концентричным обводке.
-                RectangleF inner = new RectangleF(card.X + 1.2f, card.Y + 1.2f,
-                    card.Width - 2.4f, card.Height - 2.4f);
-                using (GraphicsPath clip = RoundRect(inner, Math.Max(2f, radius - 1.2f)))
+                // Клип — внутренняя кромка обводки (inset 1 px, радиус CardR-1):
+                // концентрична рамке, иначе по углам видно кольцо фона —
+                // «пиксели» и съеденная обводка.
+                RectangleF inner = new RectangleF(card.X + 1f, card.Y + 1f,
+                    card.Width - 2f, card.Height - 2f);
+                using (GraphicsPath clip = RoundRect(inner, Math.Max(2f, radius - 1f)))
                 {
                     GraphicsState st = g.Save();
                     g.SetClip(clip, CombineMode.Intersect);
@@ -709,9 +798,17 @@ namespace ServiceChecker
                 float topW = MW - m * 2f;
                 float y = m;
 
-                bool showVpn = vpn.VpnOn;
-                bool showZap = zap != null && zap.State != ZapretStates.Off;
+                // Карточки видны и в выключенном состоянии — иначе кнопки
+                // включения на них было бы не достать.
+                VpnControlTarget vpnCtl = vpn != null ? vpn.Control : null;
+                bool showVpn = vpn.VpnOn || (vpnCtl != null && vpnCtl.Kind != 0);
+                bool showZap = true;
+                // Карточка скрылась, пока курсор был над ней — сбрасываем hover,
+                // иначе её кнопка останется «залипшей» до следующего движения мыши.
+                if (!showVpn) hoverVpn = false;
+                if (!showZap) hoverZap = false;
                 int nTop = (showVpn ? 1 : 0) + (showZap ? 1 : 0);
+                vpnCardRectL = zapCardRectL = vpnBtnRectL = zapBtnRectL = RectangleF.Empty;
                 if (nTop > 0)
                 {
                     float cw = nTop == 2 ? (topW - gap) / 2f : topW;
@@ -720,15 +817,24 @@ namespace ServiceChecker
                     {
                         int? days = VpnDaysLeft();
                         float vFrac = 0f;
-                        Color vCol = CGreen;
+                        // Ярко-зелёный → красный по мере истечения подписки.
+                        Color vCol = light ? Color.FromArgb(34, 197, 94) : Color.FromArgb(80, 230, 140);
                         if (days.HasValue)
                         {
                             int d = days.Value;
                             vFrac = d <= 0 ? 0.05f : (d >= 30 ? 1f : d / 30f);
-                            vCol = LerpColor(CGreen, CRed, 1f - vFrac);
+                            vCol = LerpColor(vCol, CRed, 1f - vFrac);
                         }
-                        DrawStatusCard(g, new RectangleF(x, y, cw, 46), vFrac, vCol,
+                        RectangleF vpnCard = new RectangleF(x, y, cw, 46);
+                        vpnCardRectL = vpnCard;
+                        DrawStatusCard(g, vpnCard, vFrac, vCol,
                             "\uEA18", CGreen, true);
+                        if (hoverVpn)
+                        {
+                            Color bg; bool en;
+                            string t = VpnBtnGlyph(out bg, out en);
+                            if (t != null) vpnBtnRectL = DrawHoverButton(g, vpnCard, t, bg, en);
+                        }
                         x += cw + gap;
                     }
                     if (showZap)
@@ -737,8 +843,16 @@ namespace ServiceChecker
                         Color zCol;
                         ZapretStateShort(out zText, out zCol);
                         // У Zapret заливка отключена — только иконка на подложке.
-                        DrawStatusCard(g, new RectangleF(x, y, cw, 46), 0f, zCol,
+                        RectangleF zapCard = new RectangleF(x, y, cw, 46);
+                        zapCardRectL = zapCard;
+                        DrawStatusCard(g, zapCard, 0f, zCol,
                             "\uE945", zCol);
+                        if (hoverZap)
+                        {
+                            Color bg; bool en;
+                            string t = ZapretBtnGlyph(out bg, out en);
+                            zapBtnRectL = DrawHoverButton(g, zapCard, t, bg, en);
+                        }
                     }
                     y += 46f + gap;
                 }
