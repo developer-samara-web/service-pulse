@@ -509,12 +509,16 @@ namespace ServiceChecker
         // Фон карточки статуса: подложка, волнистая заливка и обводка —
         // именно в таком порядке: заливка полупрозрачная и не должна
         // перекрывать/«съедать» тонкую обводку по краям и в углах.
-        void DrawMiniCardBg(Graphics g, RectangleF card, float fillFrac, Color fillCol, float radius = -1f)
+        void DrawMiniCardBg(Graphics g, RectangleF card, float fillFrac, Color fillCol, float radius = -1f, bool vertical = false)
         {
             float r = radius > 0f ? radius : CardR;
             using (GraphicsPath p = RoundRect(card, r))
                 using (var b = new SolidBrush(CCard)) g.FillPath(b, p);
-            if (fillFrac > 0f) DrawWaveFill(g, card, fillFrac, fillCol, r);
+            if (fillFrac > 0f)
+            {
+                if (vertical) DrawWaveFillV(g, card, fillFrac, fillCol, r);
+                else DrawWaveFill(g, card, fillFrac, fillCol, r);
+            }
             if (CBorder.A > 0)
             {
                 RectangleF edge = new RectangleF(card.X + 0.5f, card.Y + 0.5f, card.Width - 1f, card.Height - 1f);
@@ -537,9 +541,9 @@ namespace ServiceChecker
 
         // Карточка статуса: только иконка по центру на фоне с волнистой заливкой.
         void DrawStatusCard(Graphics g, RectangleF card, float fillFrac, Color fillCol,
-            string glyph, Color iconCol)
+            string glyph, Color iconCol, bool vertical = false)
         {
-            DrawMiniCardBg(g, card, fillFrac, fillCol);
+            DrawMiniCardBg(g, card, fillFrac, fillCol, -1f, vertical);
             DrawIconTile(g, card, glyph, iconCol);
         }
 
@@ -591,6 +595,41 @@ namespace ServiceChecker
             }
         }
 
+        // Вертикальная волнистая заливка карточки VPN: подъём от низа на долю
+        // frac высоты, верхняя граница — горизонтальная синусоида.
+        void DrawWaveFillV(Graphics g, RectangleF card, float frac, Color col, float radius)
+        {
+            if (frac <= 0f) return;
+            if (frac > 1f) frac = 1f;
+            float baseY = card.Bottom - card.Height * frac;
+            const float amp = 2.6f, k = 0.22f, step = 2.5f;
+            float left = card.X, right = card.Right;
+            var wavePts = new List<PointF>();
+            for (float x = left; x <= right; x += step)
+                wavePts.Add(new PointF(x, baseY + amp * (float)Math.Sin(wavePhase * 0.8f + x * k)));
+            if (wavePts.Count < 2) return;
+            using (var path = new GraphicsPath())
+            {
+                path.StartFigure();
+                path.AddLine(left, card.Bottom, wavePts[0].X, wavePts[0].Y);
+                path.AddLines(wavePts.ToArray());
+                PointF last = wavePts[wavePts.Count - 1];
+                path.AddLine(last.X, last.Y, right, card.Bottom);
+                path.CloseFigure();
+                // Клип — внутренняя кромка со скруглением, концентричным обводке.
+                RectangleF inner = new RectangleF(card.X + 1.2f, card.Y + 1.2f,
+                    card.Width - 2.4f, card.Height - 2.4f);
+                using (GraphicsPath clip = RoundRect(inner, Math.Max(2f, radius - 1.2f)))
+                {
+                    GraphicsState st = g.Save();
+                    g.SetClip(clip, CombineMode.Intersect);
+                    using (var br = new SolidBrush(Color.FromArgb(light ? 30 : 40, col)))
+                        g.FillPath(br, path);
+                    g.Restore(st);
+                }
+            }
+        }
+
         static Color LerpColor(Color a, Color b, float t)
         {
             if (t < 0) t = 0; if (t > 1) t = 1;
@@ -617,6 +656,7 @@ namespace ServiceChecker
 
         // Доля заливки и цвет карточки Zapret: во время подбора — прогресс
         // step/total, активен — полная зелёная заливка, иначе без заливки.
+        // (В мини-панели заливка у Zapret отключена.)
         void ZapretFill(out float frac, out Color col)
         {
             frac = 0f;
@@ -631,9 +671,7 @@ namespace ServiceChecker
             else if (st == ZapretStates.Active) { frac = 1f; col = CGreen; }
             else if (st == ZapretStates.Preparing) { frac = 0.12f; col = CAccent; }
             else if (st == ZapretStates.Failed) { frac = 0.12f; col = CRed; }
-        }
-
-        protected override void OnPaintBackground(PaintEventArgs e) { }
+        }        protected override void OnPaintBackground(PaintEventArgs e) { }
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -690,7 +728,7 @@ namespace ServiceChecker
                             vCol = LerpColor(CGreen, CRed, 1f - vFrac);
                         }
                         DrawStatusCard(g, new RectangleF(x, y, cw, 46), vFrac, vCol,
-                            "\uEA18", CGreen);
+                            "\uEA18", CGreen, true);
                         x += cw + gap;
                     }
                     if (showZap)
@@ -698,10 +736,8 @@ namespace ServiceChecker
                         string zText;
                         Color zCol;
                         ZapretStateShort(out zText, out zCol);
-                        float zFrac;
-                        Color zFill;
-                        ZapretFill(out zFrac, out zFill);
-                        DrawStatusCard(g, new RectangleF(x, y, cw, 46), zFrac, zFill,
+                        // У Zapret заливка отключена — только иконка на подложке.
+                        DrawStatusCard(g, new RectangleF(x, y, cw, 46), 0f, zCol,
                             "\uE945", zCol);
                     }
                     y += 46f + gap;
