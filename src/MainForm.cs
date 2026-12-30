@@ -172,7 +172,7 @@ namespace ServiceChecker
             light = IsLightTheme(cfg.Settings.Theme);
             targets = cfg.Targets.ToArray();
 
-            Text = Program.AppName + " v" + Program.AppVersion;
+            Text = Program.AppName;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
             MaximizeBox = false;

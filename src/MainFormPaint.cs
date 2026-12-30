@@ -228,7 +228,7 @@ namespace ServiceChecker
             Color dot = results.Count == 0 ? CMuted : (allOk ? CGreen : CRed);
             if (running) dot = CAccent;
             using (var b = new SolidBrush(dot)) g.FillEllipse(b, 14f, 18f, 6f, 6f);
-            DrawStr(g, Program.AppName + " · v" + Program.AppVersion, F(11, true), CSub,
+            DrawStr(g, Program.AppName, F(11, true), CSub,
                     new RectangleF(26, 1, 240, 40));
 
             for (int i = 0; i < 4; i++)
@@ -887,9 +887,9 @@ namespace ServiceChecker
                 DrawStr(g, addErrorText, F(10.5f), CRed, new RectangleF(x, y0 + 156, w, 16));
 
             // Кнопки: во всю ширину, в колонку — сначала «Добавить», затем «Отмена».
-            DrawFormPrimaryButton(g, new RectangleF(x, y0 + 186, w, FormBtnH), "Добавить",
+            DrawFormPrimaryButton(g, new RectangleF(x, y0 + 178, w, FormBtnH), "Добавить",
                 delegate { SubmitAddService(); });
-            DrawFormSecondaryButton(g, new RectangleF(x, y0 + 240, w, FormBtnH), "Отмена",
+            DrawFormSecondaryButton(g, new RectangleF(x, y0 + 232, w, FormBtnH), "Отмена",
                 delegate { CloseAddService(); });
         }
 

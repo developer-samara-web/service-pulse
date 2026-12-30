@@ -6,7 +6,6 @@ namespace ServiceChecker
     static class Program
     {
         public const string AppName = "ServicePulse";
-        public const string AppVersion = "1.0";
 
         [STAThread]
         static void Main()
