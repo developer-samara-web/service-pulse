@@ -38,10 +38,10 @@ namespace ServiceChecker
         bool light;
         Color CBg { get { return light ? Color.FromArgb(248, 251, 253) : Color.FromArgb(11, 12, 15); } }
         Color CCard { get { return light ? Color.White : Color.FromArgb(22, 24, 29); } }
-        Color CCardHover { get { return light ? Color.FromArgb(240, 246, 253) : Color.FromArgb(31, 35, 44); } }
+        Color CCardHover { get { return light ? Color.FromArgb(246, 249, 253) : Color.FromArgb(31, 35, 44); } }
         Color CCardBorder { get { return light ? Color.FromArgb(18, 17, 41, 80) : Color.Transparent; } }
-        Color CInset { get { return light ? Color.FromArgb(219, 231, 246) : Color.FromArgb(31, 35, 44); } }
-        Color CInsetHover { get { return light ? Color.FromArgb(200, 219, 242) : Color.FromArgb(44, 49, 61); } }
+        Color CInset { get { return light ? Color.FromArgb(234, 240, 247) : Color.FromArgb(31, 35, 44); } }
+        Color CInsetHover { get { return light ? Color.FromArgb(219, 230, 242) : Color.FromArgb(44, 49, 61); } }
         Color CInsetText { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(244, 246, 249); } }
         Color CInsetTextHover { get { return light ? Color.FromArgb(48, 132, 241) : Color.White; } }
         Color CCardInset { get { return light ? Color.FromArgb(244, 248, 253) : Color.FromArgb(28, 31, 39); } }
@@ -57,7 +57,7 @@ namespace ServiceChecker
         Color CAccent { get { return light ? Color.FromArgb(69, 147, 248) : Color.FromArgb(64, 132, 255); } }
         Color CPillActiveBg { get { return light ? Color.FromArgb(69, 147, 248) : Color.FromArgb(240, 243, 248); } }
         Color CPillActiveText { get { return light ? Color.White : Color.FromArgb(11, 12, 15); } }
-        Color CScrollTrack { get { return light ? Color.FromArgb(232, 241, 253) : Color.FromArgb(34, 38, 48); } }
+        Color CScrollTrack { get { return light ? Color.FromArgb(240, 245, 251) : Color.FromArgb(34, 38, 48); } }
         Color CScrollThumb { get { return light ? Color.FromArgb(186, 206, 232) : Color.FromArgb(66, 73, 89); } }
         Color CMiniPlaceholder { get { return light ? Color.FromArgb(226, 234, 246) : Color.FromArgb(40, 44, 55); } }
         Color CMiniProblem { get { return light ? Color.FromArgb(250, 214, 214) : Color.FromArgb(78, 48, 48); } }
@@ -65,7 +65,7 @@ namespace ServiceChecker
         Color CMiniOk { get { return light ? Color.FromArgb(170, 69, 147, 248) : Color.FromArgb(236, 226, 231, 242); } }
         Color CMenuBg { get { return light ? Color.White : Color.FromArgb(26, 29, 36); } }
         Color CMenuLine { get { return light ? Color.FromArgb(220, 230, 243) : Color.FromArgb(45, 50, 62); } }
-        Color CMenuHover { get { return light ? Color.FromArgb(232, 241, 253) : Color.FromArgb(42, 47, 59); } }
+        Color CMenuHover { get { return light ? Color.FromArgb(240, 245, 251) : Color.FromArgb(42, 47, 59); } }
         Color CTrayBg { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(20, 23, 30); } }
 
         static bool IsLightTheme(string theme)
@@ -159,6 +159,22 @@ namespace ServiceChecker
         bool exiting;
         bool trayHintShown;
         bool updatePromptShown;   // авто-проверка обновлений уже предлагала установку
+        bool autostartOn;         // переключатель «Автозапуск» на странице настроек
+        int settingsTab;          // вкладка настроек: 0 — Общие, 1 — VPN, 2 — Zapret, 3 — Обновления
+        int updState;             // 0 — не проверялось, 1 — проверка, 2 — актуально, 3 — доступно, 4 — ошибка
+        UpdateCheck.Info updInfo;
+        Bitmap appIconBmp;        // иконка приложения для вкладки «Обновления»
+        float setScroll;          // вертикальная прокрутка вкладки «Обходы»
+        bool stratOpen;           // выпадающий список стратегий на «Обходах»
+        float stratScroll;        // прокрутка внутри списка стратегий
+        RectangleF stratAnchorV;  // rect поля «Стратегия» в координатах вьюпорта
+        bool calOpen;             // календарь выбора даты подписки
+        DateTime calMonth;        // отображаемый месяц календаря
+        RectangleF dateAnchorV;   // rect поля даты в координатах вьюпорта
+        string stratPending;      // выбранная в селекте стратегия до «Сохранить» (null — не менялась)
+        string editingId;         // id сервиса, у которого открыта форма редактирования
+        TextBox editNameEdit, editHostEdit;
+        Label editNamePh, editHostPh;
 
         public static int dbgTicks, dbgRenders;
 
@@ -249,6 +265,13 @@ namespace ServiceChecker
             // Поля страницы «Настройки» — IP сервера VPN и дата подписки.
             setIpEdit = MakeSettingsBox(0);
             setUntilEdit = MakeSettingsBox(1);
+
+            // Поля формы редактирования сервиса (название + адрес) —
+            // показываются только когда editingId != null.
+            editNameEdit = MakeInputTextBox("Название", 80, out editNamePh);
+            editHostEdit = MakeInputTextBox("example.com или https://example.com/page", 200, out editHostPh);
+            editNameEdit.KeyDown += OnEditServiceKeyDown;
+            editHostEdit.KeyDown += OnEditServiceKeyDown;
             ApplyInputTheme();
         }
 
@@ -288,9 +311,11 @@ namespace ServiceChecker
         TextBox MakeSettingsBox(int index)
         {
             Label ph;
-            TextBox tb = MakeInputTextBox(index == 0 ? "Например, 1.2.3.4" : "Например, 2027-01-15", 120, out ph);
+            TextBox tb = MakeInputTextBox(index == 0 ? "Например, 1.2.3.4" : "ГГГГ-ММ-ДД — выбор в календаре", 120, out ph);
             if (index == 0) setIpPh = ph; else setUntilPh = ph;
             tb.TabIndex = index;
+            // Дату подписки вводим только через календарь — поле read-only.
+            if (index == 1) tb.ReadOnly = true;
             int idx = index;
             tb.GotFocus += delegate { setFocusField = idx; setSavedHint = ""; ResetCaretBlink(); UpdatePlaceholders(); Invalidate(); };
             tb.LostFocus += delegate { if (setFocusField == idx) { setFocusField = -1; UpdatePlaceholders(); Invalidate(); } };
@@ -343,11 +368,13 @@ namespace ServiceChecker
             UpdatePlaceholder(addPathEdit, addPathPh);
             UpdatePlaceholder(setIpEdit, setIpPh);
             UpdatePlaceholder(setUntilEdit, setUntilPh);
+            UpdatePlaceholder(editNameEdit, editNamePh);
+            UpdatePlaceholder(editHostEdit, editHostPh);
         }
 
         void BringPlaceholdersToFront()
         {
-            Label[] phs = { addHostPh, addNamePh, addPathPh, setIpPh, setUntilPh };
+            Label[] phs = { addHostPh, addNamePh, addPathPh, setIpPh, setUntilPh, editNamePh, editHostPh };
             for (int i = 0; i < phs.Length; i++)
                 if (phs[i] != null && phs[i].Visible) phs[i].BringToFront();
         }
@@ -356,8 +383,8 @@ namespace ServiceChecker
         // поэтому перекрашиваем их вручную вместе с перерисовкой формы).
         void ApplyInputTheme()
         {
-            TextBox[] boxes = { addHostEdit, addNameEdit, addPathEdit, setIpEdit, setUntilEdit };
-            Label[] phs = { addHostPh, addNamePh, addPathPh, setIpPh, setUntilPh };
+            TextBox[] boxes = { addHostEdit, addNameEdit, addPathEdit, setIpEdit, setUntilEdit, editNameEdit, editHostEdit };
+            Label[] phs = { addHostPh, addNamePh, addPathPh, setIpPh, setUntilPh, editNamePh, editHostPh };
             for (int i = 0; i < boxes.Length; i++)
             {
                 if (boxes[i] != null)
@@ -488,21 +515,376 @@ namespace ServiceChecker
         // (vpn_ip — ручной IP сервера, vpn_until — дата окончания подписки).
         // ------------------------------------------------------------------
 
+        // ------------------------------------------------------------------
+        // Автозапуск: значение в HKCU\...\Run; источник истины — реестр,
+        // в services.json дублируем для переноса настройки между машинами.
+        // ------------------------------------------------------------------
+
+        const string AutostartRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string AutostartRegName = "ServicePulse";
+
+        static bool ReadAutostart()
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AutostartRegPath, false))
+                {
+                    object v = key != null ? key.GetValue(AutostartRegName) : null;
+                    if (v == null) return false;
+                    string p = v.ToString().Trim().Trim('"');
+                    return string.Equals(p, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch { return false; }
+        }
+
+        static void WriteAutostart(bool on)
+        {
+            try
+            {
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(AutostartRegPath, true))
+                {
+                    if (key == null) return;
+                    if (on) key.SetValue(AutostartRegName, "\"" + Application.ExecutablePath + "\"");
+                    else key.DeleteValue(AutostartRegName, false);
+                }
+            }
+            catch { }
+        }
+
+        // Выбор темы с вкладки «Общие»: light=true — светлая, false — тёмная.
+        void SetThemeMode(bool wantLight)
+        {
+            if (wantLight == light) return;
+            ToggleTheme();
+        }
+
+        // Переключатель срабатывает сразу: пишет в реестр и дублирует в services.json.
+        void ToggleAutostart()
+        {
+            SetAutostart(!autostartOn);
+        }
+
+        void SetAutostart(bool on)
+        {
+            if (autostartOn == on) return;
+            autostartOn = on;
+            WriteAutostart(autostartOn);
+            try
+            {
+                Config fresh = Config.Load();
+                fresh.Settings.Autostart = autostartOn;
+                Config.Save(fresh);
+                cfg.Settings.Autostart = autostartOn;
+            }
+            catch { }
+            setErrorText = "";
+            setErrorField = -1;
+            setSavedHint = "Сохранено";
+            Invalidate();
+        }
+
         void ToggleSettings()
         {
             if (showSettings) CloseSettings(); else OpenSettings();
+        }
+
+        // Открывает страницу настроек сразу на нужной вкладке (0..2).
+        void OpenSettingsTab(int tab)
+        {
+            if (!showSettings) OpenSettings();
+            SetSettingsTab(tab);
+        }
+
+        // Переключение вкладок настроек; на вкладке «Обновления» запускется проверка.
+        // Всплывающие списки «Обходов»: закрыть оба (стратегии и календарь).
+        void ClosePopups()
+        {
+            stratOpen = false;
+            calOpen = false;
+        }
+
+        // Поле «Стратегия»: клик открывает/закрывает кастомный дропдаун.
+        void ToggleStrategyDrop(RectangleF anchorV)
+        {
+            calOpen = false;
+            stratOpen = !stratOpen;
+            if (stratOpen) stratScroll = 0;
+            Invalidate();
+        }
+
+        // Автоподбор стратегии — общий код для кнопки и пункта дропдауна.
+        void ZapretAutoSelect()
+        {
+            try
+            {
+                Config fresh = Config.Load();
+                fresh.Settings.ZapretStrategy = "";
+                Config.Save(fresh);
+                cfg.Settings.ZapretStrategy = "";
+            }
+            catch { }
+            zapret.Start("");
+        }
+
+        // Пункт дропдауна стратегий: "" — автоподбор, иначе имя стратегии.
+        // Выбор не применяется сразу — ждёт кнопки «Сохранить» на вкладке.
+        void SelectStrategy(string name)
+        {
+            stratPending = name;
+            stratOpen = false;
+            Invalidate();
+        }
+
+        // «Сохранить» на вкладке Zapret: применяет отложенный выбор
+        // (пустая строка — автоподбор) и сбрасывает его.
+        void SaveZapretTab()
+        {
+            string name = stratPending ?? (cfg.Settings.ZapretStrategy ?? "");
+            stratPending = null;
+            if (name.Length == 0) ZapretAutoSelect();
+            else SetZapretStrategy(name);
+            Invalidate();
+        }
+
+        // Поле даты подписки: клик открывает календарь.
+        void ToggleCalendar(RectangleF anchorV)
+        {
+            stratOpen = false;
+            calOpen = !calOpen;
+            if (calOpen)
+            {
+                DateTime sel;
+                calMonth = DateTime.TryParse(setUntilEdit.Text.Trim(), out sel)
+                    ? new DateTime(sel.Year, sel.Month, 1) : DateTime.Today;
+            }
+            Invalidate();
+        }
+
+        void PickDate(DateTime d)
+        {
+            setUntilEdit.Text = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            calOpen = false;
+            Invalidate();
+        }
+
+        void SetSettingsTab(int tab)
+        {
+            settingsTab = tab;
+            ClosePopups();
+            setScroll = 0;
+            if (tab == 2) StartUpdateTabCheck();
+            Invalidate();
+        }
+
+        // Проверка обновлений для вкладки: результат складываем в поля,
+        // а не в MessageBox — страница сама показывает состояние.
+        void StartUpdateTabCheck()
+        {
+            if (updState == 1) return;
+            updState = 1;
+            updInfo = null;
+            Invalidate();
+            var t = new System.Threading.Thread((System.Threading.ThreadStart)delegate
+            {
+                UpdateCheck.Info info = null;
+                try { info = UpdateCheck.Check(); } catch { }
+                if (!IsHandleCreated) return;
+                BeginInvoke(new Action(delegate
+                {
+                    if (info == null) updState = 4;
+                    else if (UpdateCheck.IsNewer(info)) { updState = 3; updInfo = info; }
+                    else updState = 2;
+                    Invalidate();
+                }));
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        // «Автозапуск обхода» на вкладке «Обходы»: флаг zapret в services.json —
+        // запускать winws2 при старте приложения. На работающий zapret не влияет.
+        void SetZapretAutostart(bool on)
+        {
+            try
+            {
+                Config fresh = Config.Load();
+                fresh.Settings.Zapret = on;
+                Config.Save(fresh);
+                cfg.Settings.Zapret = on;
+            }
+            catch { }
+            setErrorText = "";
+            setErrorField = -1;
+            setSavedHint = "Сохранено";
+            Invalidate();
+        }
+
+        // «Сбросить стратегию»: забывает последнюю рабочую стратегию winws2 —
+        // при следующем запуске обхода стратегии подберутся заново.
+        void ResetZapretStrategy()
+        {
+            try
+            {
+                Config fresh = Config.Load();
+                fresh.Settings.ZapretStrategy = "";
+                Config.Save(fresh);
+                cfg.Settings.ZapretStrategy = "";
+            }
+            catch { }
+            setErrorText = "";
+            setErrorField = -1;
+            setSavedHint = "Сохранено";
+            Invalidate();
+        }
+
+        // Ручной выбор стратегии zapret: сохраняет имя в services.json и,
+        // если обход сейчас активен, перезапускает его с этой стратегией.
+        void SetZapretStrategy(string name)
+        {
+            try
+            {
+                Config fresh = Config.Load();
+                fresh.Settings.ZapretStrategy = name ?? "";
+                Config.Save(fresh);
+                cfg.Settings.ZapretStrategy = fresh.Settings.ZapretStrategy;
+            }
+            catch { }
+            ZapretStatus z = zapret.Snapshot();
+            if (z.State == ZapretStates.Active || z.State == ZapretStates.Testing)
+                zapret.Start(name ?? "");
+            setSavedHint = "Сохранено";
+            setErrorText = "";
+            setErrorField = -1;
+            Invalidate();
+        }
+
+        // ------------------------------------------------------------------
+        // Форма редактирования сервиса в раскрытой строке списка.
+        // ------------------------------------------------------------------
+
+        void StartEditService(Target t, RectangleF row)
+        {
+            editingId = t.Id;
+            expandedId = null;
+            scrollToExpanded = false;
+            editNameEdit.Text = t.Name ?? "";
+            string addr = t.Host;
+            if (t.Port != 443) addr += ":" + t.Port.ToString(CultureInfo.InvariantCulture);
+            editHostEdit.Text = addr;
+            RectangleF panel = EditPanelRect(row);
+            PositionEditBoxes(panel);
+            editNameEdit.Visible = editHostEdit.Visible = true;
+            editNamePh.Visible = editNameEdit.Text.Length == 0;
+            editHostPh.Visible = editHostEdit.Text.Length == 0;
+            editHostEdit.BringToFront();
+            editNameEdit.BringToFront();
+            editNameEdit.Focus();
+            editNameEdit.SelectAll();
+            Invalidate();
+        }
+
+        void CancelEditService()
+        {
+            if (editingId == null) return;
+            editingId = null;
+            editNameEdit.Visible = editHostEdit.Visible = false;
+            editNamePh.Visible = editHostPh.Visible = false;
+            Invalidate();
+        }
+
+        void OnEditServiceKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter) { SaveServiceEdit(); e.Handled = true; e.SuppressKeyPress = true; }
+            else if (e.KeyCode == Keys.Escape) { CancelEditService(); e.Handled = true; e.SuppressKeyPress = true; }
+        }
+
+        void SaveServiceEdit()
+        {
+            if (editingId == null) return;
+            string id = editingId;
+            Target cur = null;
+            foreach (Target t in cfg.Targets) if (t.Id == id) { cur = t; break; }
+            if (cur == null) { CancelEditService(); return; }
+
+            string name = (editNameEdit.Text ?? "").Trim();
+            string host, path, derived;
+            int port, errField;
+            string error;
+            // Адрес разбираем тем же парсером, что и форма добавления;
+            // название берём из отдельного поля, путь сохраняем прежний.
+            if (!AddServiceDialog.TryParseInput(editHostEdit.Text, name, cur.Path,
+                    out host, out port, out path, out derived, out error, out errField))
+            {
+                MessageBox.Show(this, error, "ServicePulse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (name.Length == 0) name = derived;
+
+            try
+            {
+                Config fresh = Config.Load();
+                foreach (Target t in fresh.Targets)
+                {
+                    if (t.Id != id) continue;
+                    t.Name = name;
+                    t.Host = host;
+                    t.Port = port;
+                    break;
+                }
+                Config.Save(fresh);
+                cfg = fresh;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не удалось сохранить сервис:\n" + ex.Message,
+                    "ServicePulse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            results.Remove(id);
+            history.Remove(id);
+            prevVerdicts.Remove(id);
+            expandedId = null;
+            CancelEditService();
+            StartCheck();
+        }
+
+        // Прячет edit-поля, когда строка уходит из видимой области или
+        // открывается страница настроек/добавления.
+        void HideEditBoxes()
+        {
+            if (editNameEdit != null && editNameEdit.Visible)
+            {
+                editNameEdit.Visible = editHostEdit.Visible = false;
+                editNamePh.Visible = editHostPh.Visible = false;
+            }
+        }
+
+        void PositionEditBoxes(RectangleF panel)
+        {
+            // Те же отступы, что в DrawEditPanel: pad 14, шаг 12.
+            float fx = panel.X + 14f, fw = panel.Width - 28f;
+            RectangleF f1 = new RectangleF(fx, panel.Y + 40f, fw, 40f);
+            RectangleF f2 = new RectangleF(fx, panel.Y + 118f, fw, 40f);
+            PlaceInput(editNameEdit, editNamePh, f1);
+            PlaceInput(editHostEdit, editHostPh, f2);
         }
 
         void OpenSettings()
         {
             showSettings = true;
             CloseAddService();
+            HideEditBoxes();
+            editingId = null;
+            setScroll = 0;
+            stratPending = null;
             setErrorText = "";
             setErrorField = -1;
             setSavedHint = "";
             setFocusField = -1;
             setIpEdit.Text = cfg.Settings.VpnIp ?? "";
             setUntilEdit.Text = cfg.Settings.VpnUntil ?? "";
+            autostartOn = ReadAutostart();
             PositionSettingsBoxes();
             setIpEdit.Visible = setUntilEdit.Visible = true;
             setIpPh.Visible = setUntilPh.Visible = true;
@@ -521,6 +903,7 @@ namespace ServiceChecker
             setIpEdit.Visible = setUntilEdit.Visible = false;
             setIpPh.Visible = setUntilPh.Visible = false;
             setFocusField = -1;
+            ClosePopups();
             Invalidate();
         }
 
@@ -584,9 +967,11 @@ namespace ServiceChecker
                 Config fresh = Config.Load();
                 fresh.Settings.VpnIp = ip;
                 fresh.Settings.VpnUntil = until;
+                fresh.Settings.Autostart = autostartOn;
                 Config.Save(fresh);
                 cfg.Settings.VpnIp = fresh.Settings.VpnIp;
                 cfg.Settings.VpnUntil = fresh.Settings.VpnUntil;
+                cfg.Settings.Autostart = fresh.Settings.Autostart;
             }
             catch (Exception ex)
             {
@@ -1030,6 +1415,28 @@ namespace ServiceChecker
 
         void OnMouseWheel(object sender, MouseEventArgs e)
         {
+            if (showSettings)
+            {
+                // Колесо над открытым дропдауном стратегий крутит его список.
+                if (stratOpen)
+                {
+                    stratScroll -= e.Delta * 0.45f;
+                    float maxDrop = Math.Max(0, StratDropContentH() - StratDropViewH());
+                    if (stratScroll > maxDrop) stratScroll = maxDrop;
+                    if (stratScroll < 0) stratScroll = 0;
+                    Invalidate();
+                    return;
+                }
+                if (calOpen) return;
+                // На страницах настроек колесо крутит контент вкладки.
+                ClosePopups();
+                setScroll -= e.Delta * 0.45f;
+                float maxSet = Math.Max(0, setContentH - SetViewportH());
+                if (setScroll > maxSet) setScroll = maxSet;
+                if (setScroll < 0) setScroll = 0;
+                Invalidate();
+                return;
+            }
             scroll -= e.Delta * 0.45f;
             RectangleF listRect = ListRect();
             float max = Math.Max(0, listContentH - listRect.Height);
@@ -1053,7 +1460,12 @@ namespace ServiceChecker
 
         void TogglePin()
         {
-            pinOnTop = !pinOnTop;
+            SetPinOnTop(!pinOnTop);
+        }
+
+        void SetPinOnTop(bool on)
+        {
+            pinOnTop = on;
             TopMost = pinOnTop;
             Invalidate();
         }
@@ -1149,7 +1561,7 @@ namespace ServiceChecker
             tm.Items.Add(MenuEntry("Открыть", "\uE73F", true, delegate { RestoreFromTray(); }));
             tm.Items.Add(MenuEntry("Мини-панель", "\uE921", false, delegate { ToggleMiniPanel(); }));
             tm.Items.Add(MenuEntry("Проверить сейчас", "\uE72C", false, delegate { StartCheck(); }));
-            tm.Items.Add(MenuEntry("Проверить обновления…", "\uE898", false, delegate { StartUpdateCheck(true); }));
+            tm.Items.Add(MenuEntry("Обновления…", "\uE898", false, delegate { OpenSettingsTab(3); }));
             tm.Items.Add(MenuEntry(ZapretMenuText(), "\uE774", false, delegate { ZapretMenuAction(); }));
             tm.Items.Add(MenuEntry(light ? "Тёмная тема" : "Светлая тема", light ? "\uE708" : "\uE706",
                 false, delegate { ToggleTheme(); }));
@@ -1224,11 +1636,7 @@ namespace ServiceChecker
             if (notify == null || !notify.Visible || !Visible) return;
             Hide();
             ShowInTaskbar = false;
-            if (showMini)
-            {
-                ShowMiniPanel();
-                return;
-            }
+            if (showMini) ShowMiniPanel();
             if (!trayHintShown)
             {
                 trayHintShown = true;
@@ -1291,7 +1699,7 @@ namespace ServiceChecker
             if (!exiting && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
-                HideToTray();
+                HideToTray(true);
                 return;
             }
             base.OnFormClosing(e);
@@ -1307,6 +1715,7 @@ namespace ServiceChecker
                 if (vpnTimer != null) vpnTimer.Dispose();
                 if (animTimer != null) animTimer.Dispose();
                 if (mini != null) { try { mini.Dispose(); } catch { } mini = null; }
+                if (appIconBmp != null) { try { appIconBmp.Dispose(); } catch { } appIconBmp = null; }
                 if (notify != null) { notify.Visible = false; notify.Dispose(); notify = null; }
                 if (surface != null) { try { surface.Dispose(); } catch { } surface = null; }
             }
@@ -1546,7 +1955,7 @@ namespace ServiceChecker
             menu.Font = MenuFont;
 
             AddMenuItem("Проверить снова   (F5)", "\uE72C", false, delegate { StartCheck(); });
-            AddMenuItem("Проверить обновления…", "\uE898", false, delegate { StartUpdateCheck(true); });
+            AddMenuItem("Обновления…", "\uE898", false, delegate { OpenSettingsTab(3); });
             AddMenuItem(ZapretMenuText(), "\uE774", false, delegate { ZapretMenuAction(); });
             menu.Items.Add(new ToolStripSeparator());
             AddMenuItem("Настройки", "\uE713", false, delegate { ToggleSettings(); });

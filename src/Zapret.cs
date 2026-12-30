@@ -150,6 +150,12 @@ namespace ServiceChecker
         int ipCount;
         string message = "";
 
+        // Результаты последнего подбора: имя стратегии → сработала ли.
+        // Показываются в выпадающем списке на вкладке «Zapret» и хранятся
+        // в services.json (zapret_results), чтобы переживать перезапуск.
+        readonly Dictionary<string, bool> stratResults = new Dictionary<string, bool>(StringComparer.Ordinal);
+        readonly object stratResultsLock = new object();
+
         public event Action Changed;
 
         public ZapretManager(Action<bool, string> persistSettings)
@@ -171,6 +177,33 @@ namespace ServiceChecker
                     Message = message
                 };
             }
+        }
+
+        // Копия результатов проверки стратегий для UI (вкладка «Zapret»).
+        public Dictionary<string, bool> StrategyResults()
+        {
+            lock (stratResultsLock)
+                return new Dictionary<string, bool>(stratResults, StringComparer.Ordinal);
+        }
+
+        void RecordStrategyResult(string name, bool ok)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            lock (stratResultsLock) stratResults[name] = ok;
+        }
+
+        // Пишет накопленные результаты в services.json (zapret_results).
+        void PersistStrategyResults()
+        {
+            try
+            {
+                Dictionary<string, bool> copy;
+                lock (stratResultsLock) copy = new Dictionary<string, bool>(stratResults, StringComparer.Ordinal);
+                Config fresh = Config.Load();
+                fresh.Settings.ZapretResults = copy;
+                Config.Save(fresh);
+            }
+            catch { }
         }
 
         void RaiseChanged()
@@ -503,6 +536,7 @@ namespace ServiceChecker
                         if (run == null)
                         {
                             lastError = cand.Name + ": " + (startError.Length > 0 ? startError : "не удалось запустить winws2");
+                            RecordStrategyResult(cand.Name, false);
                             continue;
                         }
                         proc = run.Process;
@@ -515,6 +549,7 @@ namespace ServiceChecker
                             bool exited = ProcessExited(proc);
                             if (exited) lastError = cand.Name + ": " + (why.Length > 0 ? why : "winws2 завершился при запуске");
                             else lastError = cand.Name + ": winws2 не начал перехват трафика";
+                            RecordStrategyResult(cand.Name, false);
                             AbortProcess(ref proc);
                             continue;
                         }
@@ -530,6 +565,7 @@ namespace ServiceChecker
                         {
                             string why = run.FirstError();
                             lastError = cand.Name + ": " + (why.Length > 0 ? why : "winws2 завершился");
+                            RecordStrategyResult(cand.Name, false);
                             AbortProcess(ref proc);
                             continue;
                         }
@@ -542,6 +578,8 @@ namespace ServiceChecker
                         }
                         if (po.Passed)
                         {
+                            RecordStrategyResult(cand.Name, true);
+                            PersistStrategyResults();
                             SaveSettings(true, cand.Name);
                             if (!IsCurrent(tok))
                             {
@@ -558,6 +596,7 @@ namespace ServiceChecker
                         }
 
                         lastError = cand.Name + ": " + po.Summary;
+                        RecordStrategyResult(cand.Name, false);
                         AbortProcess(ref proc);
                     }
 
@@ -584,6 +623,7 @@ namespace ServiceChecker
         void Fail(RunToken tok, string msg)
         {
             if (!IsCurrent(tok)) return;
+            PersistStrategyResults();
             SaveSettings(false, null);
             UpdateStatusFor(tok, ZapretStates.Failed, "", 0, ZapretStrategies.All.Length, Snapshot().IpCount, msg);
         }

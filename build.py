@@ -162,6 +162,8 @@ def main() -> int:
             cmd.append("-win32icon:app.ico")
         else:
             print("app.ico не найден — собираю без иконки")
+        if (ROOT / "logo.png").exists():
+            cmd.append("-resource:logo.png,app-logo.png")
         cmd.extend(str(ROOT / s) for s in SOURCES)
 
         print("Сборка:", " ".join(cmd))

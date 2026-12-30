@@ -23,6 +23,13 @@ namespace ServiceChecker
         const string DownloadUrl = "https://github.com/" + Repo + "/releases/latest/download/ServicePulse.exe";
         const string UserAgent = "ServicePulse/" + "updater";
 
+        // .NET 4.x по умолчанию говорит TLS 1.0, а api.github.com требует 1.2+.
+        static UpdateCheck()
+        {
+            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; }
+            catch { }
+        }
+
         public class Info
         {
             public string Commit;      // полный SHA HEAD основной ветки
@@ -33,7 +40,8 @@ namespace ServiceChecker
         // Запрашивает HEAD ветки main и последний релиз. null — сеть/API недоступны.
         public static Info Check()
         {
-            string sha = GetJsonString(ApiCommitsUrl, "sha");
+            // /commits/{ref} возвращает МАССИВ коммитов — берём sha первого.
+            string sha = GetHeadSha(ApiCommitsUrl);
             if (sha == null) return null;
             var info = new Info { Commit = sha };
             string body = HttpGet(ApiReleaseUrl);
@@ -79,7 +87,6 @@ namespace ServiceChecker
             req.ReadWriteTimeout = 60000;
             req.AllowAutoRedirect = true;
             req.MaximumAutomaticRedirections = 5;
-            req.Proxy = null;
             using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
             using (Stream src = resp.GetResponseStream())
             using (FileStream dst = new FileStream(destPath, FileMode.Create, FileAccess.Write))
@@ -126,6 +133,25 @@ namespace ServiceChecker
             return ParseJsonString(HttpGet(url), field);
         }
 
+        // sha из ответа /commits/{ref}: это JSON-массив, первый элемент — нужный коммит.
+        static string GetHeadSha(string url)
+        {
+            string body = HttpGet(url);
+            if (body == null) return null;
+            try
+            {
+                var arr = MiniJson.Parse(body) as List<object>;
+                if (arr != null && arr.Count > 0)
+                {
+                    var c = arr[0] as Dictionary<string, object>;
+                    object v;
+                    if (c != null && c.TryGetValue("sha", out v)) return v as string;
+                }
+            }
+            catch { }
+            return ParseJsonString(body, "sha"); // на случай объектного ответа
+        }
+
         static string ParseJsonString(string body, string field)
         {
             if (body == null) return null;
@@ -148,8 +174,7 @@ namespace ServiceChecker
                 req.Timeout = 15000;
                 req.ReadWriteTimeout = 15000;
                 req.AllowAutoRedirect = true;
-                req.Proxy = null;
-                req.Headers.Add("Accept", "application/vnd.github+json");
+                req.Accept = "application/vnd.github+json";
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
                 using (Stream s = resp.GetResponseStream())
                 using (var sr = new StreamReader(s, Encoding.UTF8))

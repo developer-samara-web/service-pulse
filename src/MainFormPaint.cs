@@ -218,34 +218,30 @@ namespace ServiceChecker
 
         RectangleF TopButtonRect(int i)
         {
-            // 0 — тема, 1 — закрепить, 2 — свернуть, 3 — закрыть; отступы как у карточек (14).
-            return new RectangleF(W - 14 - (4 - i) * 28, 14, 28, 28);
+            // 0 — свернуть, 1 — закрыть; отступы как у карточек (14).
+            // Тема, закрепление и обновления переехали на страницу настроек.
+            return new RectangleF(W - 14 - (2 - i) * 28, 14, 28, 28);
         }
 
         void DrawTopBar(Graphics g)
         {
             bool allOk = !running && results.Count > 0 && results.Values.All(delegate(CheckResult r) { return r.Verdict == Verdicts.Ok; });
-            Color dot = results.Count == 0 ? CMuted : (allOk ? CGreen : CRed);
-            if (running) dot = CAccent;
-            using (var b = new SolidBrush(dot)) g.FillEllipse(b, 14f, 25f, 6f, 6f);
+            EnsureAppIcon();
+            if (appIconBmp != null)
+                g.DrawImage(appIconBmp, 13f, 21f, 16, 16);
             DrawStr(g, Program.AppName, F(11, true), CSub,
-                    new RectangleF(26, 8, 240, 40));
+                    new RectangleF(34, 8, 240, 40));
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 2; i++)
             {
                 RectangleF r = TopButtonRect(i);
                 float br = BtnRadius(r);
                 bool hover = r.Contains(mouse);
-                bool pinned = (i == 1 && pinOnTop);
-                if (pinned) FillRound(g, r, br, CInset);
-                else if (hover) FillRound(g, r, br, i == 3 ? Color.FromArgb(229, 72, 77) : (light ? CAccent : CInset));
+                if (hover) FillRound(g, r, br, i == 1 ? Color.FromArgb(229, 72, 77) : (light ? CAccent : CInset));
 
-                // В тёмной теме — солнце (перейти на светлую), в светлой — луна (перейти на тёмную).
-                string glyph = i == 0 ? (light ? "\uE708" : "\uE706")
-                             : (i == 1 ? "\uE718" : (i == 2 ? "\uE921" : "\uE8BB"));
-                Color gc = (i == 3 && hover) ? Color.White
-                         : (pinned ? CGreen
-                         : (hover ? (light && i != 3 ? Color.White : CText) : CSub));
+                string glyph = i == 0 ? "\uE921" : "\uE8BB";
+                Color gc = (i == 1 && hover) ? Color.White
+                         : (hover ? (light ? Color.White : CText) : CSub);
                 DrawGlyph(g, glyph, 11f, gc, r);
 
                 int idx = i;
@@ -254,10 +250,8 @@ namespace ServiceChecker
                     Rect = r,
                     Action = delegate
                     {
-                        if (idx == 0) ToggleTheme();
-                        else if (idx == 1) TogglePin();
-                        else if (idx == 2) MinimizeWindow();
-                        else HideToTray();
+                        if (idx == 0) MinimizeWindow();
+                        else HideToTray(true);
                     }
                 });
             }
@@ -384,7 +378,15 @@ namespace ServiceChecker
             // 30-дневной шкалы; правая граница — анимированная вертикальная волна.
             // Заливка полупрозрачная, поэтому после неё обводку рисуем заново —
             // иначе она «съедается» заливкой по краям и в углах.
-            DrawVpnWaveFill(g, card, vpnDays);
+            // Заливка появляется только после первой пробы — до неё на её месте
+            // скелетон, и прогресс подписки не должен «просвечивать» заранее.
+            if (vpn.At != DateTime.MinValue)
+            {
+                DrawVpnWaveFill(g, card, vpnDays);
+                // Заливка полупрозрачная и на скруглённых углах может заходить
+                // под обводку — перерисовываем рамку поверх, чтобы углы не «съедались».
+                StrokeCardBorder(g, card);
+            }
 
             clickables.Add(new Clickable { Rect = card, Action = delegate { OpenSettings(); } });
             vpnPillRect = RectangleF.Empty;
@@ -502,7 +504,10 @@ namespace ServiceChecker
             Color col = LerpColor(CGreen, CRed, 1f - frac);
             float baseX = card.X + card.Width * frac;
             const float amp = 3.5f, k = 0.16f, step = 3f;
-            float top = card.Y + 1f, bottom = card.Bottom - 1f;
+            // Рисуем до самых краёв карточки: клип RoundRect(inner,…)
+            // обрежет по внутреннему контуру. Если оставить отступ, между
+            // низом заливки и обводкой остаётся полоса фона карточки.
+            float top = card.Y, bottom = card.Bottom;
 
             // Точки волнистой правой границы (сверху вниз).
             var wavePts = new List<PointF>();
@@ -529,12 +534,11 @@ namespace ServiceChecker
                 {
                     GraphicsState st = g.Save();
                     g.SetClip(clip, CombineMode.Intersect);
-                    // В светлой теме — сплошная заливка в той же альфе, что у
-                    // цветной плитки иконки (28): зелёная волна сливается с
-                    // фоном плитки, а градиент не даёт полос на нижнем крае.
+                    // В светлой теме — сплошная заливка; альфа выше, чем у
+                    // плитки иконки, иначе на большой площади она выглядит тусклой.
                     if (light)
                     {
-                        using (var sb = new SolidBrush(Color.FromArgb(28, col)))
+                        using (var sb = new SolidBrush(Color.FromArgb(48, col)))
                             g.FillPath(sb, fillPath);
                     }
                     else
@@ -568,64 +572,98 @@ namespace ServiceChecker
                 else problems++;
             }
 
-            // Пилюли-фильтры: Все / Доступны / Проблемы (с числом сервисов).
-            string[] keys = { "all", "ok", "problems" };
-            string[] labels = { "Все " + total, "Доступны " + okCount, "Проблемы " + problems };
-            float pillsRight = RefreshRect().X - 8f;
+            float pillsRight = (showSettings ? GearRect().X : RefreshRect().X) - 8f;
             float px = CardX;
             float py = ToolbarY + (ToolbarH - 28f) / 2f;
-            for (int i = 0; i < keys.Length; i++)
+            if (showSettings)
             {
-                string key = keys[i];
-                bool active = filter == key;
-                float w = Measure(g, labels[i], F(11.5f, true)).Width + 24f;
-                if (px + w > pillsRight) w = Math.Max(40f, pillsRight - px);
-                RectangleF pr = new RectangleF(px, py, w, 28f);
-                bool hov = pr.Contains(mouse);
-                float prR = BtnRadius(pr);
-                if (active) FillRound(g, pr, prR, CPillActiveBg);
-                else FillRound(g, pr, prR, hov ? (light ? CAccent : CInsetHover) : CInset);
-                DrawStr(g, labels[i], F(11.5f, true),
-                    active ? CPillActiveText : (hov && light ? Color.White : CSub),
-                    pr, StringAlignment.Center, StringAlignment.Center);
-                clickables.Add(new Clickable
+                // В настройках вместо фильтров — табы страницы.
+                string[] tabNames = { "Общие", "VPN", "Zapret", "Обновления" };
+                for (int i = 0; i < tabNames.Length; i++)
                 {
-                    Rect = pr,
-                    Action = delegate
+                    string tn = tabNames[i];
+                    bool active = settingsTab == i;
+                    float w = Measure(g, tn, F(11.5f, true)).Width + 24f;
+                    if (px + w > pillsRight) w = Math.Max(40f, pillsRight - px);
+                    RectangleF tr = new RectangleF(px, py, w, 28f);
+                    bool hov = tr.Contains(mouse);
+                    float trR = BtnRadius(tr);
+                    if (active) FillRound(g, tr, trR, CPillActiveBg);
+                    else FillRound(g, tr, trR, hov ? (light ? CAccent : CInsetHover) : CInset);
+                    DrawStr(g, tn, F(11.5f, true),
+                        active ? CPillActiveText : (hov && light ? Color.White : CSub),
+                        tr, StringAlignment.Center, StringAlignment.Center);
+                    int ti = i;
+                    clickables.Add(new Clickable
                     {
-                        if (filter != key) { filter = key; scroll = 0; Invalidate(); }
-                    }
-                });
-                px += w + 7f;
+                        Rect = tr,
+                        Action = delegate { SetSettingsTab(ti); }
+                    });
+                    px += w + 7f;
+                }
+            }
+            else
+            {
+                // Пилюли-фильтры: Все / Доступны / Проблемы (с числом сервисов).
+                string[] keys = { "all", "ok", "problems" };
+                string[] labels = { "Все " + total, "Доступны " + okCount, "Проблемы " + problems };
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    string key = keys[i];
+                    bool active = filter == key;
+                    float w = Measure(g, labels[i], F(11.5f, true)).Width + 24f;
+                    if (px + w > pillsRight) w = Math.Max(40f, pillsRight - px);
+                    RectangleF pr = new RectangleF(px, py, w, 28f);
+                    bool hov = pr.Contains(mouse);
+                    float prR = BtnRadius(pr);
+                    if (active) FillRound(g, pr, prR, CPillActiveBg);
+                    else FillRound(g, pr, prR, hov ? (light ? CAccent : CInsetHover) : CInset);
+                    DrawStr(g, labels[i], F(11.5f, true),
+                        active ? CPillActiveText : (hov && light ? Color.White : CSub),
+                        pr, StringAlignment.Center, StringAlignment.Center);
+                    clickables.Add(new Clickable
+                    {
+                        Rect = pr,
+                        Action = delegate
+                        {
+                            if (filter != key) { filter = key; scroll = 0; Invalidate(); }
+                        }
+                    });
+                    px += w + 7f;
+                }
             }
 
-            // Кнопка обновления: перепроверяет и VPN, и сервисы.
-            RectangleF rb = RefreshRect();
-            bool rh = rb.Contains(mouse);
-            FillRound(g, rb, BtnRadius(rb), rh && !running ? (light ? CAccent : CInsetHover) : CInset);
-            float rc = rb.Width / 2f;
-            GraphicsState saved = g.Save();
-            g.TranslateTransform(rb.X + rc, rb.Y + rc);
-            if (running) g.RotateTransform(spinAngle);
-            Color ric = running ? (light ? CAccent : Color.White)
-                      : (rh ? (light ? Color.White : CInsetTextHover) : (light ? CInsetText : CText));
-            DrawGlyph(g, "\uE72C", 13f, ric, new RectangleF(-rc, -rc, rb.Width, rb.Height));
-            g.Restore(saved);
-            if (!running) clickables.Add(new Clickable
+            // Кнопка обновления: перепроверяет и VPN, и сервисы (в настройках скрыта).
+            if (!showSettings)
             {
-                Rect = rb,
-                Action = delegate { ProbeVpnAsync(); StartCheck(); }
-            });
+                RectangleF rb = RefreshRect();
+                bool rh = rb.Contains(mouse);
+                FillRound(g, rb, BtnRadius(rb), rh && !running ? (light ? CAccent : CInsetHover) : CInset);
+                float rc = rb.Width / 2f;
+                GraphicsState saved = g.Save();
+                g.TranslateTransform(rb.X + rc, rb.Y + rc);
+                if (running) g.RotateTransform(spinAngle);
+                Color ric = running ? (light ? CAccent : Color.White)
+                          : (rh ? (light ? Color.White : CInsetTextHover) : (light ? CInsetText : CText));
+                DrawGlyph(g, "\uE72C", 13f, ric, new RectangleF(-rc, -rc, rb.Width, rb.Height));
+                g.Restore(saved);
+                if (!running) clickables.Add(new Clickable
+                {
+                    Rect = rb,
+                    Action = delegate { ProbeVpnAsync(); StartCheck(); }
+                });
+            }
 
-            // Шестерёнка — страница настроек внутри окна.
+            // Шестерёнка — страница настроек; в настройках становится «назад».
             RectangleF gr = GearRect();
             bool gh = gr.Contains(mouse);
             FillRound(g, gr, BtnRadius(gr), gh ? (light ? CAccent : CInsetHover) : CInset);
-            DrawGlyph(g, "\uE713", 13f, gh ? (light ? Color.White : CText) : CSub, gr);
+            DrawGlyph(g, showSettings ? "\uE72B" : "\uE713", showSettings ? 10f : 13f,
+                gh ? (light ? Color.White : CText) : CSub, gr);
             clickables.Add(new Clickable
             {
                 Rect = gr,
-                Action = delegate { ToggleSettings(); }
+                Action = delegate { if (showSettings) CloseSettings(); else ToggleSettings(); }
             });
         }
 
@@ -942,17 +980,134 @@ namespace ServiceChecker
         // отслеживания (vpn_ip, vpn_until) хранятся в services.json.
         // ------------------------------------------------------------------
 
-        // Прямоугольники полей страницы настроек (ip — 0, дата подписки — 1).
+        // Лениво загружает иконку в bitmap 128×128: встроенный logo.png
+        // (ресурс app-logo.png, собирается build.py), иначе — из exe.
+        void EnsureAppIcon()
+        {
+            if (appIconBmp != null) return;
+            try
+            {
+                using (System.IO.Stream s = System.Reflection.Assembly.GetExecutingAssembly()
+                        .GetManifestResourceStream("app-logo.png"))
+                {
+                    if (s != null)
+                    {
+                        using (Bitmap src = new Bitmap(s))
+                            appIconBmp = ResizeBitmap(src, 128);
+                        return;
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                using (Icon ic = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+                using (Bitmap src = ic.ToBitmap())
+                    appIconBmp = ResizeBitmap(src, 128);
+            }
+            catch { appIconBmp = new Bitmap(64, 64); }
+        }
+
+        static Bitmap ResizeBitmap(Bitmap src, int size)
+        {
+            var bmp = new Bitmap(size, size);
+            using (Graphics ig = Graphics.FromImage(bmp))
+            {
+                ig.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                ig.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                ig.DrawImage(src, 0, 0, size, size);
+            }
+            return bmp;
+        }
+
+        // Верх контентной области страницы настроек: под шапкой и табами.
+        float SetContentTop(RectangleF card)
+        {
+            return card.Y + ListHeaderH + 8f;
+        }
+
+        // Высота видимой области контента настроек (под табами, над нижним отступом).
+        float setContentH;
+        float SetViewportH()
+        {
+            RectangleF card = WatchlistCardRect();
+            return card.Bottom - 12f - SetContentTop(card);
+        }
+
+        // Прямоугольники полей VPN на вкладке «Обходы» — левая колонка
+        // (ip — 0, дата подписки — 1); должны совпадать с PlaceInput.
         RectangleF[] SettingsFieldRects(RectangleF card)
         {
             const float pad = 20f;
             float w = card.Width - pad * 2f;
-            float y0 = card.Y + ListHeaderH;
+            float ct = SetContentTop(card);
             return new RectangleF[]
             {
-                new RectangleF(card.X + pad, y0 + 44, w, FormFieldH),
-                new RectangleF(card.X + pad, y0 + 124, w, FormFieldH),
+                new RectangleF(card.X + pad, ct + 20, w, FormFieldH),
+                new RectangleF(card.X + pad, ct + 94, w, FormFieldH),
             };
+        }
+
+        // Свитч темы — тот же размер 44×22, что и остальные переключатели;
+        // стилизация: ползунок с глифом текущего режима (луна/солнце),
+        // на противоположном конце трека — приглушённый глиф другого режима.
+        void DrawThemeSwitch(Graphics g, RectangleF r, bool lightMode)
+        {
+            float trackR = r.Height / 2f;
+            FillRound(g, r, trackR, lightMode ? CAccent
+                : (light ? Color.FromArgb(205, 216, 230) : Color.FromArgb(58, 64, 76)));
+            StrokeRound(g, r, trackR,
+                lightMode ? LerpColor(CAccent, Color.Black, 0.15f)
+                          : (light ? Color.FromArgb(190, 205, 222) : Color.FromArgb(70, 76, 92)), 1f);
+
+            if (lightMode)
+                DrawGlyph(g, "\uE708", 9f, Color.FromArgb(200, 255, 255, 255),
+                        new RectangleF(r.X + 7, r.Y + (r.Height - 11) / 2f, 11, 11));
+            else
+                DrawGlyph(g, "\uE706", 9f, light ? Color.FromArgb(140, 155, 175) : Color.FromArgb(110, 116, 132),
+                        new RectangleF(r.Right - 18, r.Y + (r.Height - 11) / 2f, 11, 11));
+
+            float knobD = 16f;
+            float knobX = lightMode ? r.Right - 3f - knobD : r.X + 3f;
+            float knobY = r.Y + (r.Height - knobD) / 2f;
+            using (var kb = new SolidBrush(Color.White))
+                g.FillEllipse(kb, knobX, knobY, knobD, knobD);
+            using (var kp = new Pen(light ? Color.FromArgb(200, 212, 228) : Color.FromArgb(60, 66, 80), 1f))
+                g.DrawEllipse(kp, knobX, knobY, knobD, knobD);
+            DrawGlyph(g, lightMode ? "\uE706" : "\uE708", 9f,
+                lightMode ? Color.FromArgb(230, 145, 20) : CSub,
+                new RectangleF(knobX, knobY, knobD, knobD));
+        }
+
+        // Строка-переключатель настроек: подпись + описание слева, switch справа.
+        void DrawToggleRow(Graphics g, RectangleF r, string title, string sub, bool on, Action action)
+        {
+            bool hov = r.Contains(mouse);
+            FillRound(g, r, 12f, hov ? (light ? Color.FromArgb(235, 242, 250) : CInsetHover)
+                                    : (light ? CCardInset : CInset));
+            StrokeRound(g, r, 12f,
+                light ? Color.FromArgb(226, 233, 242) : Color.FromArgb(48, 53, 64), 0.5f);
+            DrawStr(g, title, F(12, true), CText,
+                    new RectangleF(r.X + 14, r.Y + 7, r.Width - 90, 18));
+            if (!string.IsNullOrEmpty(sub))
+                DrawStr(g, sub, F(10), CMuted,
+                        new RectangleF(r.X + 14, r.Y + 26, r.Width - 90, 14));
+            // Свитч 44×22: включён — синий как кнопки, с рамкой и обводкой ползунка.
+            RectangleF sw = new RectangleF(r.Right - 14 - 44, r.Y + (r.Height - 22f) / 2f, 44, 22f);
+            Color track = on ? CAccent
+                : (light ? Color.FromArgb(205, 216, 230) : Color.FromArgb(58, 64, 76));
+            Color trackEdge = on ? LerpColor(CAccent, Color.Black, 0.15f)
+                : (light ? Color.FromArgb(185, 200, 218) : Color.FromArgb(72, 78, 94));
+            FillRound(g, sw, 11f, track);
+            StrokeRound(g, sw, 11f, trackEdge, 1f);
+            float knobD = 16f;
+            float knobX = on ? sw.Right - 3f - knobD : sw.X + 3f;
+            float knobY = sw.Y + (sw.Height - knobD) / 2f;
+            using (var kb = new SolidBrush(Color.White))
+                g.FillEllipse(kb, knobX, knobY, knobD, knobD);
+            using (var kp = new Pen(light ? Color.FromArgb(200, 212, 228) : Color.FromArgb(60, 66, 80), 1f))
+                g.DrawEllipse(kp, knobX, knobY, knobD, knobD);
+            clickables.Add(new Clickable { Rect = r, Action = action });
         }
 
         void DrawSettingsPage(Graphics g, RectangleF card)
@@ -960,55 +1115,474 @@ namespace ServiceChecker
             const float pad = 20f;
             float w = card.Width - pad * 2f;
             float x = card.X + pad;
-            float y0 = card.Y + ListHeaderH;
 
-            // Заголовок и кнопка «Назад» (просто иконка).
-            DrawStr(g, "Настройки", F(17, true), CText,
+            // Заголовок — название активного таба; кнопка «назад» и сами табы
+            // теперь в строке фильтров (DrawToolbar), поэтому ряд табов здесь
+            // не рисуется и контент начинается выше.
+            string[] tabNames = { "Общие", "VPN", "Zapret", "Обновления" };
+            DrawStr(g, tabNames[settingsTab], F(17, true), CText,
                     new RectangleF(x, card.Y + 12, 260, 28));
-            DrawFormHeaderButton(g, FormHeaderButtonRect(card), "\uE72B", 12f,
-                delegate { CloseSettings(); });
 
-            // Раздел VPN.
-            DrawStr(g, "VPN", F(11, true), CMuted, new RectangleF(x, y0 + 2, w, 14));
+            float ct = SetContentTop(card);
+            // Нативные TextBox'ы полей VPN — дочерние окна поверх отрисовки:
+            // на вкладке «VPN» их показывает DrawVpnTab, на остальных табах
+            // они бы перекрывали контент и перехватывали клики — прячем.
+            if (settingsTab != 1)
+            {
+                if (setIpEdit.Visible) setIpEdit.Visible = false;
+                if (setUntilEdit.Visible) setUntilEdit.Visible = false;
+                if (setIpPh != null && setIpPh.Visible) setIpPh.Visible = false;
+                if (setUntilPh != null && setUntilPh.Visible) setUntilPh.Visible = false;
+            }
+            if (settingsTab == 0) DrawGeneralTab(g, card, x, w, ct);
+            else if (settingsTab == 1) DrawVpnTab(g, card, x, w, ct);
+            else if (settingsTab == 2) DrawZapretTab(g, card, x, w, ct);
+            else DrawUpdatesTab(g, card, x, w, ct);
+        }
 
+        // Вкладка «Общие»: тема, автозапуск, поверх всех окон.
+        void DrawGeneralTab(Graphics g, RectangleF card, float x, float w, float ct)
+        {
+            const float rowH = 46f, gap = 10f;
+
+            // Тема — свитч с луной и солнцем.
+            RectangleF themeRow = new RectangleF(x, ct, w, rowH);
+            bool th = themeRow.Contains(mouse);
+            // В светлой теме фон строк — почти белый (CCardInset), чтобы
+            // не сливался с карточкой, но и не выделялся голубым пятном.
+            FillRound(g, themeRow, 12f, th ? (light ? Color.FromArgb(235, 242, 250) : CInsetHover)
+                                        : (light ? CCardInset : CInset));
+            StrokeRound(g, themeRow, 12f,
+                light ? Color.FromArgb(226, 233, 242) : Color.FromArgb(48, 53, 64), 0.5f);
+            DrawStr(g, "Тема", F(12, true), CText,
+                    new RectangleF(x + 14, ct + 7, w - 110, 18));
+            DrawStr(g, light ? "Светлая" : "Тёмная", F(10), CMuted,
+                    new RectangleF(x + 14, ct + 26, w - 110, 14));
+            RectangleF tsw = new RectangleF(themeRow.Right - 14 - 44, ct + (rowH - 22f) / 2f, 44, 22f);
+            DrawThemeSwitch(g, tsw, light);
+            clickables.Add(new Clickable
+            {
+                Rect = tsw,
+                Action = delegate { SetThemeMode(!light); }
+            });
+
+            DrawToggleRow(g, new RectangleF(x, ct + rowH + gap, w, rowH),
+                "Автозапуск", "Запускать при входе в Windows", autostartOn,
+                delegate { ToggleAutostart(); });
+
+            DrawToggleRow(g, new RectangleF(x, ct + (rowH + gap) * 2f, w, rowH),
+                "Поверх всех окон", "Показывать поверх других окон", pinOnTop,
+                delegate { TogglePin(); });
+        }
+
+        // Вкладка «VPN»: поля IP/даты подписки и «Сохранить»; контент
+        // прокручивается по вертикали (setScroll), поля — нативные TextBox'ы.
+        void DrawVpnTab(Graphics g, RectangleF card, float x, float w, float ct)
+        {
+            float viewH = SetViewportH();
             RectangleF[] fs = SettingsFieldRects(card);
-            // Подписи полей.
+
+            // Контент в клипе области просмотра со сдвигом setScroll;
+            // нативные TextBox'ы полей позиционируются вручную ниже.
+            GraphicsState st = g.Save();
+            RectangleF view = new RectangleF(x - 8f, ct - 6f, w + 16f, viewH + 12f);
+            g.SetClip(view);
+            g.TranslateTransform(0f, -setScroll);
+
+            // Подпись, 6 px, поле, 10 px, следующая пара, 10 px, кнопка.
             DrawStr(g, "IP сервера (необязательно)", F(11, true), CSub,
-                    new RectangleF(fs[0].X, y0 + 24, w, 14));
+                    new RectangleF(x, ct, w, 14));
             DrawStr(g, "Подписка до (ГГГГ-ММ-ДД)", F(11, true), CSub,
-                    new RectangleF(fs[1].X, y0 + 104, w, 14));
+                    new RectangleF(x, ct + 74, w, 14));
 
             for (int i = 0; i < 2; i++)
             {
                 RectangleF fr = fs[i];
                 DrawFormInputBg(g, fr, setFocusField == i, setErrorField == i);
                 DrawInputText(g, fr, i == 0 ? setIpEdit : setUntilEdit,
-                    i == 0 ? "Например, 1.2.3.4" : "Например, 2027-01-15");
+                    i == 0 ? "Например, 1.2.3.4" : "ГГГГ-ММ-ДД — выбор в календаре");
                 int fi = i;
+                // Клик по полю даты открывает календарь вместо фокуса в TextBox.
+                RectangleF fvv = new RectangleF(fr.X, fr.Y - setScroll, fr.Width, fr.Height);
                 clickables.Add(new Clickable
                 {
-                    Rect = fr,
-                    Action = delegate { FocusSettingsField(fi); }
+                    Rect = fvv,
+                    Action = i == 1
+                        ? (Action)(delegate { dateAnchorV = fvv; ToggleCalendar(fvv); })
+                        : (Action)(delegate { FocusSettingsField(fi); })
                 });
             }
 
-            // Пояснение к пустым полям (две строки, чтобы не обрезалось).
-            DrawStr(g, "Пустой IP — определять по VPN-адаптеру.", F(10.5f), CMuted,
-                    new RectangleF(x, y0 + 180, w, 15));
-            DrawStr(g, "Пустая дата — без индикатора дней.", F(10.5f), CMuted,
-                    new RectangleF(x, y0 + 195, w, 15));
-
-            // Ошибка или подтверждение сохранения.
+            // Сообщение под полями (низ ct+138 → ct+142). Кнопка «Сохранить»
+            // пришпилена к низу видимой области и рисуется после Restore —
+            // в координатах вьюпорта, поверх скроллбара.
             string msg = setErrorText.Length > 0 ? setErrorText : setSavedHint;
+            float contentBottom = ct + 142f;
             if (msg.Length > 0)
             {
                 Color mc = setErrorText.Length > 0 ? CRed : CGreen;
-                DrawStr(g, msg, F(10.5f), mc, new RectangleF(x, y0 + 216, w, 16));
+                DrawStr(g, msg, F(10.5f), mc,
+                        new RectangleF(x, ct + 142, w, 15));
+                contentBottom = ct + 157f;
             }
 
-            // Кнопка «Сохранить» — как кнопка «Добавить» в форме нового сервиса.
-            DrawFormPrimaryButton(g, new RectangleF(x, y0 + 240, w, FormBtnH), "Сохранить",
-                delegate { SaveSettings(); });
+            setContentH = contentBottom - ct + 8f;
+            float maxSet = Math.Max(0, setContentH - viewH);
+            if (setScroll > maxSet) setScroll = maxSet;
+            if (setScroll < 0) setScroll = 0;
+            g.Restore(st);
+
+            // Нативные поля следуют за прокруткой: позиционируем в экранных
+            // (логических) координатах и прячем, когда ушли из области просмотра.
+            for (int i = 0; i < 2; i++)
+            {
+                RectangleF fr = new RectangleF(fs[i].X, fs[i].Y - setScroll, fs[i].Width, fs[i].Height);
+                TextBox tb = i == 0 ? setIpEdit : setUntilEdit;
+                Label ph = i == 0 ? setIpPh : setUntilPh;
+                bool vis = fr.Bottom > view.Y && fr.Y < view.Bottom && showSettings;
+                if (tb.Visible != vis) { tb.Visible = vis; if (ph != null) ph.Visible = vis && tb.Text.Length == 0; }
+                if (vis) PlaceInput(tb, ph, fr);
+            }
+
+            // Тонкий скроллбар справа, если контент не влезает.
+            if (maxSet > 0.5f)
+            {
+                float trackX = card.Right - 14f;
+                float thumbH = Math.Max(30f, viewH * viewH / setContentH);
+                float thumbY = ct + (setScroll / maxSet) * (viewH - thumbH);
+                FillRound(g, new RectangleF(trackX, ct, 4f, viewH), 2f, CScrollTrack);
+                FillRound(g, new RectangleF(trackX, thumbY, 4f, thumbH), 2f, CScrollThumb);
+            }
+
+            // «Сохранить» — у нижнего края видимой области, отступ как по бокам (20).
+            DrawFormPrimaryButton(g,
+                new RectangleF(x, card.Bottom - 20f - FormBtnH, w, FormBtnH),
+                "Сохранить", delegate { SaveSettings(); });
+
+            if (calOpen) DrawCalendar(g, card);
+        }
+
+        // Вкладка «Zapret»: выбор стратегии (кастомный дропдаун), автоподбор,
+        // предупреждение про VPN и текущий статус обхода. Без прокрутки.
+        void DrawZapretTab(Graphics g, RectangleF card, float x, float w, float ct)
+        {
+            setContentH = SetViewportH(); // контент компактный — скролл не нужен
+
+            // Подпись, 6 px, поле, 10 px, кнопка.
+            DrawStr(g, "Стратегия", F(11, true), CSub, new RectangleF(x, ct, w, 14));
+            RectangleF sf = new RectangleF(x, ct + 20, w, FormFieldH);
+            bool sfh = sf.Contains(mouse);
+            // Селект в стиле инпутов: в светлой теме почти белый фон,
+            // при наведении — лёгкая заливка и акцентная рамка.
+            FillRound(g, sf, 12f, sfh ? (light ? Color.FromArgb(235, 242, 250) : CInsetHover)
+                                     : (light ? CCardInset : CInset));
+            StrokeRound(g, sf, 12f, sfh ? CAccent
+                : (light ? Color.FromArgb(214, 226, 240) : Color.FromArgb(48, 53, 64)),
+                sfh ? 1.4f : 1f);
+            // В поле — отложенный выбор, если он есть, иначе сохранённая стратегия.
+            string strat = stratPending ?? cfg.Settings.ZapretStrategy;
+            string stratText = strat.Length > 0 ? strat : "Автоподбор";
+            DrawStr(g, stratText, F(12, true), CText,
+                    new RectangleF(sf.X + 14, sf.Y, sf.Width - 52, sf.Height));
+            // Шеврон «вниз» — рисуем вручную: глиф E70D в MDL2 не похож на селект.
+            float chX = sf.Right - 26f, chY = sf.Y + sf.Height / 2f;
+            using (var chPen = new Pen(sfh ? CAccent : CSub, 1.6f))
+            {
+                chPen.StartCap = LineCap.Round;
+                chPen.EndCap = LineCap.Round;
+                g.DrawLine(chPen, chX - 5f, chY - 2.5f, chX, chY + 2.5f);
+                g.DrawLine(chPen, chX, chY + 2.5f, chX + 5f, chY - 2.5f);
+            }
+            stratAnchorV = sf; // координаты вьюпорта — скролла нет
+            clickables.Add(new Clickable
+            {
+                Rect = sf,
+                Action = delegate { ToggleStrategyDrop(stratAnchorV); }
+            });
+
+            float zy = ct + 20 + FormFieldH + 10f;
+
+            // Предупреждение: с включённым VPN автоподбор работает некорректно.
+            DrawStr(g, "При включённом VPN автоподбор может работать", F(10.5f), CAmber,
+                    new RectangleF(x, zy, w, 15));
+            DrawStr(g, "некорректно — сначала отключите VPN.", F(10.5f), CAmber,
+                    new RectangleF(x, zy + 15, w, 15));
+
+            // «Сохранить» — у нижнего края видимой области, отступ как по бокам (20).
+            DrawFormPrimaryButton(g,
+                new RectangleF(x, card.Bottom - 20f - FormBtnH, w, FormBtnH),
+                "Сохранить", SaveZapretTab);
+
+            if (stratOpen) DrawStrategyDrop(g, card);
+        }
+
+        // ------------------------------------------------------------------
+        // Дропдаун стратегий zapret и календарь даты — рисуются в координатах
+        // вьюпорта поверх вкладки «Обходы», свой скролл/клики.
+        // ------------------------------------------------------------------
+
+        const float DropItemH = 30f, DropPad = 6f;
+        const int DropMaxVis = 8;
+
+        int StratDropCount() { return ZapretStrategies.All.Length + 1; } // + «Автоподбор»
+        float StratDropViewH() { return Math.Min(StratDropCount(), DropMaxVis) * DropItemH; }
+        float StratDropContentH() { return StratDropCount() * DropItemH; }
+
+        void DrawStrategyDrop(Graphics g, RectangleF card)
+        {
+            int n = StratDropCount();
+            int vis = Math.Min(n, DropMaxVis);
+            float panelH = vis * DropItemH + DropPad * 2f;
+            float px = stratAnchorV.X;
+            float py = stratAnchorV.Bottom + 4f;
+            if (py + panelH > card.Bottom - 8f) py = card.Bottom - 8f - panelH;
+            if (py < card.Y + 8f) py = card.Y + 8f;
+            RectangleF panel = new RectangleF(px, py, stratAnchorV.Width, panelH);
+
+            // Подложка: клик мимо списка закрывает его.
+            clickables.Add(new Clickable
+            {
+                Rect = new RectangleF(card.X, card.Y, card.Width, card.Height),
+                Action = ClosePopups
+            });
+
+            // Панель в стиле контекстных меню приложения (CMenuBg/CMenuLine).
+            FillRound(g, panel, 10f, CMenuBg);
+            StrokeRound(g, panel, 10f, CMenuLine, 1f);
+
+            // Эффективный выбор: отложенный в селекте либо сохранённый.
+            string cur = stratPending ?? (cfg.Settings.ZapretStrategy ?? "");
+            // Статусы «работает/нет» — из последнего подбора (zapret), иначе
+            // из сохранённых в services.json результатов.
+            Dictionary<string, bool> sres = zapret != null ? zapret.StrategyResults() : null;
+            if (sres == null || sres.Count == 0) sres = cfg.Settings.ZapretResults;
+            float contentH = StratDropContentH();
+            float maxScroll = Math.Max(0f, contentH - StratDropViewH());
+            if (stratScroll > maxScroll) stratScroll = maxScroll;
+
+            // Цвета как у AppColorTable: hover-пункт меню, не акцентная заливка.
+            Color itemHov = light ? Color.FromArgb(232, 241, 253) : Color.FromArgb(42, 47, 59);
+            Color selBg = Color.FromArgb(light ? 34 : 46, CAccent);
+
+            // Пункты внутри клипа панели. «Автоподбор» — последним,
+            // отделён разделителем, как действие в меню.
+            int stratCount = ZapretStrategies.All.Length;
+            GraphicsState st = g.Save();
+            using (GraphicsPath clip = RoundRect(panel, 10f))
+                g.SetClip(clip, CombineMode.Intersect);
+            float iy = panel.Y + DropPad - stratScroll;
+            for (int i = 0; i < n; i++)
+            {
+                bool isAuto = i == stratCount;
+                string name = isAuto ? "" : ZapretStrategies.All[i].Name;
+                string label = isAuto ? "Автоподбор" : name;
+                RectangleF ir = new RectangleF(panel.X + DropPad, iy + i * DropItemH,
+                    panel.Width - DropPad * 2f, DropItemH);
+                if (ir.Bottom < panel.Y || ir.Y > panel.Bottom) continue;
+
+                // Разделитель перед «Автоподбором».
+                if (isAuto)
+                {
+                    float sy = ir.Y - 4f;
+                    using (var dp = new Pen(CMenuLine, 1f))
+                        g.DrawLine(dp, panel.X + DropPad, sy, panel.Right - DropPad, sy);
+                }
+
+                bool hov = ir.Contains(mouse);
+                bool sel = isAuto ? cur.Length == 0 : name == cur;
+                // Выбранный — акцентная подложка, hover — серая, как в меню.
+                if (sel) FillRound(g, ir, 7f, selBg);
+                else if (hov) FillRound(g, ir, 7f, itemHov);
+                Color tc = sel ? CAccent : CText;
+                // Текст с внутренним отступом 10 px от края пункта.
+                DrawStr(g, label, F(11.5f, sel), tc,
+                        new RectangleF(ir.X + 10, ir.Y, ir.Width - 20, ir.Height),
+                        StringAlignment.Near, StringAlignment.Center);
+                // Статус стратегии справа: точка + «работает»/«не работает»
+                // по итогам последнего подбора; без данных — ничего не показываем.
+                if (!isAuto && sres != null)
+                {
+                    bool okRes;
+                    if (sres.TryGetValue(name, out okRes))
+                    {
+                        Color sc = okRes ? CGreen : CRed;
+                        string stxt = okRes ? "работает" : "не работает";
+                        float tw = Measure(g, stxt, F(10)).Width;
+                        float dotX = ir.Right - 30 - tw - 10f;
+                        float dotY = ir.Y + ir.Height / 2f - 3f;
+                        using (var db = new SolidBrush(sc))
+                            g.FillEllipse(db, dotX, dotY, 6f, 6f);
+                        DrawStr(g, stxt, F(10), light ? Color.FromArgb(90, 100, 120) : CMuted,
+                                new RectangleF(dotX + 10, ir.Y, tw + 4, ir.Height),
+                                StringAlignment.Near, StringAlignment.Center);
+                    }
+                }
+                if (sel)
+                    DrawGlyph(g, "\uE73E", 12f, CAccent,
+                            new RectangleF(ir.Right - 24, ir.Y, 18, ir.Height));
+                string sn = name;
+                clickables.Add(new Clickable { Rect = ir, Action = delegate { SelectStrategy(sn); } });
+            }
+            g.Restore(st);
+
+            // Тонкий скроллбар списка при переполнении.
+            if (maxScroll > 0.5f)
+            {
+                float trackX = panel.Right - 9f;
+                float thumbH = Math.Max(18f, StratDropViewH() * StratDropViewH() / contentH);
+                float thumbY = panel.Y + DropPad + (stratScroll / maxScroll) * (StratDropViewH() - thumbH);
+                FillRound(g, new RectangleF(trackX, panel.Y + DropPad, 3f, StratDropViewH()), 1.5f, CScrollTrack);
+                FillRound(g, new RectangleF(trackX, thumbY, 3f, thumbH), 1.5f, CScrollThumb);
+            }
+        }
+
+        void DrawCalendar(Graphics g, RectangleF card)
+        {
+            const float cell = 30f, pad = 10f, headH = 34f, dowH = 20f;
+            float w = pad * 2f + cell * 7f;
+            float h = pad * 2f + headH + dowH + cell * 6f;
+            float px = dateAnchorV.X;
+            float py = dateAnchorV.Bottom + 4f;
+            if (py + h > card.Bottom - 8f) py = dateAnchorV.Y - 4f - h;
+            if (py < card.Y + 8f) py = card.Y + 8f;
+            RectangleF panel = new RectangleF(px, py, w, h);
+
+            clickables.Add(new Clickable
+            {
+                Rect = new RectangleF(card.X, card.Y, card.Width, card.Height),
+                Action = ClosePopups
+            });
+
+            FillRound(g, panel, 12f, CCard);
+            StrokeRound(g, panel, 12f,
+                light ? CCardBorder : Color.FromArgb(255, 34, 38, 47), 1f);
+
+            string[] months = { "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+                "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь" };
+            string[] dows = { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" };
+
+            // Шапка: ‹ Месяц Год ›.
+            float hy = panel.Y + pad;
+            RectangleF prevR = new RectangleF(panel.X + pad, hy, 26, headH - 6);
+            RectangleF nextR = new RectangleF(panel.Right - pad - 26, hy, 26, headH - 6);
+            DrawStr(g, "‹", F(15, true), CSub, prevR, StringAlignment.Center, StringAlignment.Center);
+            DrawStr(g, "›", F(15, true), CSub, nextR, StringAlignment.Center, StringAlignment.Center);
+            DrawStr(g, months[calMonth.Month - 1] + " " + calMonth.Year, F(12, true), CText,
+                    new RectangleF(prevR.Right + 4, hy, nextR.X - prevR.Right - 8, headH - 6),
+                    StringAlignment.Center, StringAlignment.Center);
+            clickables.Add(new Clickable
+            {
+                Rect = prevR,
+                Action = delegate { calMonth = calMonth.AddMonths(-1); Invalidate(); }
+            });
+            clickables.Add(new Clickable
+            {
+                Rect = nextR,
+                Action = delegate { calMonth = calMonth.AddMonths(1); Invalidate(); }
+            });
+
+            // Дни недели.
+            float gy = hy + headH;
+            for (int i = 0; i < 7; i++)
+                DrawStr(g, dows[i], F(10, true), CMuted,
+                        new RectangleF(panel.X + pad + i * cell, gy, cell, dowH),
+                        StringAlignment.Center, StringAlignment.Center);
+
+            // Дни месяца.
+            DateTime sel;
+            bool hasSel = DateTime.TryParse(setUntilEdit.Text.Trim(), out sel);
+            DateTime first = new DateTime(calMonth.Year, calMonth.Month, 1);
+            int offset = ((int)first.DayOfWeek + 6) % 7; // Пн = 0
+            int days = DateTime.DaysInMonth(calMonth.Year, calMonth.Month);
+            float dy = gy + dowH;
+            for (int d = 1; d <= days; d++)
+            {
+                int idx = offset + d - 1;
+                int col = idx % 7, row = idx / 7;
+                RectangleF cr = new RectangleF(panel.X + pad + col * cell,
+                    dy + row * cell, cell - 3, cell - 3);
+                DateTime day = new DateTime(calMonth.Year, calMonth.Month, d);
+                bool isSel = hasSel && sel.Date == day;
+                bool isToday = day == DateTime.Today;
+                if (isSel)
+                {
+                    FillRound(g, cr, 8f, CAccent);
+                    DrawStr(g, d.ToString(), F(11.5f, true), Color.White, cr,
+                            StringAlignment.Center, StringAlignment.Center);
+                }
+                else
+                {
+                    bool hov = cr.Contains(mouse);
+                    if (hov) FillRound(g, cr, 8f, light ? CInsetHover : CMenuHover);
+                    DrawStr(g, d.ToString(), F(11.5f, isToday), isToday ? CAccent : CText, cr,
+                            StringAlignment.Center, StringAlignment.Center);
+                }
+                DateTime pick = day;
+                clickables.Add(new Clickable
+                {
+                    Rect = cr,
+                    Action = delegate { PickDate(pick); }
+                });
+            }
+        }
+
+        // Вкладка «Обновления»: иконка + название + версия, статус проверки
+        // и большая кнопка «Обновить» (или «Проверить», если обновлений нет).
+        void DrawUpdatesTab(Graphics g, RectangleF card, float x, float w, float ct)
+        {
+            // Иконка приложения 64×64 по центру.
+            EnsureAppIcon();
+            float ix = x + (w - 64f) / 2f;
+            if (appIconBmp != null)
+                g.DrawImage(appIconBmp, ix, ct + 8, 64, 64);
+
+            DrawStr(g, Program.AppName, F(17, true), CText,
+                    new RectangleF(x, ct + 80, w, 26), StringAlignment.Center, StringAlignment.Center);
+            string ver = "Версия " + (BuildInfo.Version != "unknown" ? BuildInfo.Version : "dev");
+            DrawStr(g, ver, F(11), CSub,
+                    new RectangleF(x, ct + 104, w, 18), StringAlignment.Center, StringAlignment.Center);
+            DrawStr(g, "Панель управления сетевыми сервисами:", F(10.5f), CMuted,
+                    new RectangleF(x, ct + 124, w, 15), StringAlignment.Center, StringAlignment.Center);
+            DrawStr(g, "проверка доступности, VPN и обход блокировок.", F(10.5f), CMuted,
+                    new RectangleF(x, ct + 139, w, 15), StringAlignment.Center, StringAlignment.Center);
+
+            // Статус проверки.
+            float sy = ct + 168;
+            string status;
+            Color statusCol = CSub;
+            if (updState == 1) status = "Проверка обновлений…";
+            else if (updState == 2) { status = "Установлена последняя версия."; statusCol = CGreen; }
+            else if (updState == 3) { status = "Доступна версия " + (updInfo != null && updInfo.Tag != null ? updInfo.Tag : "") + "."; statusCol = CAccent; }
+            else if (updState == 4) { status = "Не удалось проверить — нет связи с github.com."; statusCol = CRed; }
+            else status = "Проверка обновлений ещё не выполнялась.";
+            if (updState == 1)
+            {
+                // Спиннер рядом с текстом.
+                GraphicsState st = g.Save();
+                float rcx = x + (w - Measure(g, status, F(12)).Width) / 2f - 16f;
+                g.TranslateTransform(rcx + 7f, sy + 8f);
+                g.RotateTransform(spinAngle);
+                DrawGlyph(g, "\uE72C", 12f, CAccent, new RectangleF(-7f, -7f, 14f, 14f));
+                g.Restore(st);
+            }
+            DrawStr(g, status, F(12), statusCol,
+                    new RectangleF(x, sy, w, 20), StringAlignment.Center, StringAlignment.Center);
+
+            // Кнопка у нижнего края, отступ как по бокам (20) — как на VPN/Zapret.
+            if (updState == 3)
+            {
+                float bw = Math.Min(240f, w);
+                DrawFormPrimaryButton(g,
+                    new RectangleF(x + (w - bw) / 2f, card.Bottom - 20f - 46f, bw, 46f),
+                    "Обновить", delegate { DownloadAndApplyUpdate(); });
+            }
+            else if (updState != 1 && updState != 2)
+            {
+                float bw = Math.Min(200f, w);
+                DrawFormSecondaryButton(g,
+                    new RectangleF(x + (w - bw) / 2f, card.Bottom - 20f - FormBtnH, bw, FormBtnH),
+                    "Проверить", delegate { StartUpdateTabCheck(); });
+            }
         }
 
         // Раскрытая строка: панель с плитками метрик, IP, сертификатом и пояснением.
@@ -1101,6 +1675,7 @@ namespace ServiceChecker
                 listViewport = RectangleF.Empty;
                 rowLayout.Clear();
                 listContentH = 0f;
+                HideEditBoxes();
                 if (showSettings) DrawSettingsPage(g, card); else DrawAddServicePage(g, card);
                 return;
             }
@@ -1126,7 +1701,11 @@ namespace ServiceChecker
             {
                 Target t = list[i];
                 float h = RowH;
-                if (expandedId == t.Id)
+                if (editingId == t.Id)
+                {
+                    h = RowH + ExpPanelGap + EditPanelH + ExpPanelGap;
+                }
+                else if (expandedId == t.Id)
                 {
                     CheckResult er;
                     results.TryGetValue(t.Id, out er);
@@ -1175,6 +1754,23 @@ namespace ServiceChecker
             }
             g.Restore(clip);
 
+            // Если строка с открытой формой редактирования ушла из видимой
+            // области — прячем нативные поля (child-окна не обрезаются клипом).
+            if (editingId != null)
+            {
+                bool editVisible = false;
+                for (int i = 0; i < rowLayout.Count; i++)
+                {
+                    if (rowLayout[i].Target.Id != editingId) continue;
+                    float etop = listRect.Y + rowLayout[i].Top - scroll;
+                    RectangleF ep = new RectangleF(listRect.X + 10f, etop + RowH + ExpPanelGap,
+                        rowW - 20f, EditPanelH);
+                    editVisible = ep.Bottom > listRect.Y && ep.Y < listRect.Bottom;
+                    break;
+                }
+                if (!editVisible) HideEditBoxes();
+            }
+
             // Тонкий скроллбар в правом поле карточки.
             if (maxScroll > 0.5f)
             {
@@ -1209,7 +1805,8 @@ namespace ServiceChecker
         {
             CheckResult r;
             results.TryGetValue(t.Id, out r);
-            bool expanded = expandedId == t.Id;
+            bool editing = editingId == t.Id;
+            bool expanded = expandedId == t.Id && !editing;
             bool hover = listViewport.Contains(mouse) && row.Contains(mouse);
             if (expanded || hover) FillRound(g, row, UiRadius, CCardHover);
 
@@ -1268,13 +1865,17 @@ namespace ServiceChecker
 
             DrawMiniBars(g, barsArea, t, r);
 
-            // Кнопка удаления появляется при наведении справа, вместо значения и статуса.
+            // При наведении справа — кнопки редактирования и удаления
+            // (вместо значения и статуса).
+            RectangleF editBtn = new RectangleF(rightEdge - 64, row.Y + 10, 30, 30);
             RectangleF delBtn = new RectangleF(rightEdge - 30, row.Y + 10, 30, 30);
+            bool overEdit = hover && editBtn.Contains(mouse);
             bool overDel = hover && delBtn.Contains(mouse);
 
-            // Клик по строке — развернуть или свернуть подробности (регистрируем раньше
-            // кнопки удаления, т.к. кликабельные области проверяются в обратном порядке).
-            if (!overDel)
+            // Клик по строке — развернуть/свернуть подробности или закрыть форму
+            // редактирования (регистрируем раньше кнопок, т.к. кликабельные
+            // области проверяются в обратном порядке).
+            if (!overEdit && !overDel)
             {
                 RectangleF hit = RectangleF.Intersect(row, listViewport);
                 string tid = t.Id;
@@ -1283,6 +1884,7 @@ namespace ServiceChecker
                     Rect = hit,
                     Action = delegate
                     {
+                        if (editing) { editingId = null; HideEditBoxes(); Invalidate(); return; }
                         if (expandedId == tid) expandedId = null;
                         else { expandedId = tid; scrollToExpanded = true; }
                         Invalidate();
@@ -1292,6 +1894,21 @@ namespace ServiceChecker
 
             if (hover)
             {
+                // Кнопка редактирования — нейтральная, акцентная.
+                bool eh = overEdit;
+                FillRound(g, editBtn, BtnRadius(editBtn), eh ? CInsetHover : CInset);
+                DrawGlyph(g, "\uE70F", 12.5f, eh ? (light ? Color.White : CText) : CSub, editBtn);
+                Target et = t; RectangleF er = row;
+                clickables.Add(new Clickable
+                {
+                    Rect = editBtn,
+                    Action = delegate
+                    {
+                        if (editingId == et.Id) CancelEditService();
+                        else StartEditService(et, er);
+                    }
+                });
+
                 bool dh = overDel;
                 FillRound(g, delBtn, BtnRadius(delBtn), dh ? CRed : Color.FromArgb(light ? 34 : 46, CRed));
                 DrawGlyph(g, "\uE74D", 13f, dh ? Color.White : CRed, delBtn);
@@ -1310,8 +1927,62 @@ namespace ServiceChecker
                 DrawStr(g, statusLine, F(10.5f, true), statusColor, new RectangleF(rightCol.X, rightCol.Y + 17, rightCol.Width, 16), StringAlignment.Far, StringAlignment.Center);
             }
 
-            // Раскрытая строка: под основной строкой выдвигается панель с подробностями.
-            if (expanded) DrawRowDetails(g, row, r);
+            // Раскрытая строка: панель редактирования или подробностей.
+            if (editing) DrawEditPanel(g, row, t);
+            else if (expanded) DrawRowDetails(g, row, r);
+        }
+
+        // Панель формы редактирования сервиса: название и адрес (host[:port]).
+        // Единый шаг сетки 12 px, поля и кнопки во всю ширину контента.
+        const float EditPanelH = 228f;
+
+        RectangleF EditPanelRect(RectangleF row)
+        {
+            return new RectangleF(row.X + 10f, row.Y + RowH + ExpPanelGap,
+                row.Width - 20f, EditPanelH);
+        }
+
+        void DrawEditPanel(Graphics g, RectangleF row, Target t)
+        {
+            RectangleF panel = EditPanelRect(row);
+            FillRound(g, panel, UiRadius - 2f, CCard);
+            RectangleF edge = new RectangleF(panel.X + 0.5f, panel.Y + 0.5f, panel.Width - 1f, panel.Height - 1f);
+            StrokeRound(g, edge, UiRadius - 2.5f, light ? CCardBorder : Color.FromArgb(255, 34, 38, 47), 1f);
+
+            // Шаг 12: pad 14 → label 14 → gap 12 → field 40 → gap 12 → …
+            float fx = panel.X + 14f, fw = panel.Width - 28f;
+            RectangleF f1 = new RectangleF(fx, panel.Y + 40f, fw, 40f);
+            RectangleF f2 = new RectangleF(fx, panel.Y + 118f, fw, 40f);
+
+            DrawStr(g, "Название", F(11, true), CSub, new RectangleF(fx, panel.Y + 14, fw, 15));
+            DrawStr(g, "Адрес (host или IP, можно с портом)", F(11, true), CSub,
+                    new RectangleF(fx, panel.Y + 92, fw, 15));
+
+            foreach (RectangleF fr in new[] { f1, f2 })
+            {
+                FillRound(g, fr, 12f, CInset);
+                StrokeRound(g, fr, 12f,
+                    light ? Color.FromArgb(214, 226, 240) : Color.FromArgb(48, 53, 64), 1f);
+            }
+            DrawInputText(g, f1, editNameEdit, "Название");
+            DrawInputText(g, f2, editHostEdit, "example.com или 1.2.3.4:8443");
+
+            // Нативные поля следуют за прокруткой и прячутся вне видимой области.
+            PositionEditBoxes(panel);
+            bool vis = panel.Bottom > listViewport.Y && panel.Y < listViewport.Bottom;
+            if (editNameEdit.Visible != vis)
+            {
+                editNameEdit.Visible = editHostEdit.Visible = vis;
+                if (vis) { editNamePh.Visible = editNameEdit.Text.Length == 0; editHostPh.Visible = editHostEdit.Text.Length == 0; }
+                else { editNamePh.Visible = editHostPh.Visible = false; }
+            }
+
+            // Кнопки рядом: «Отмена» слева, «Сохранить» справа, высота 44.
+            float half = (fw - 12f) / 2f;
+            RectangleF cancel = new RectangleF(fx, panel.Y + 170f, half, 44f);
+            RectangleF save = new RectangleF(fx + half + 12f, panel.Y + 170f, half, 44f);
+            DrawFormSecondaryButton(g, cancel, "Отмена", delegate { CancelEditService(); });
+            DrawFormPrimaryButton(g, save, "Сохранить", delegate { SaveServiceEdit(); });
         }
 
         void DrawMiniBars(Graphics g, RectangleF area, Target t, CheckResult r)

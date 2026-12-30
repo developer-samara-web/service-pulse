@@ -37,8 +37,10 @@ namespace ServiceChecker
         public string Theme = "dark"; // "dark" или "light" (светлая в стиле samara.fun)
         public bool Zapret = false;          // автоматически включать обход блокировок (winws2) при запуске
         public string ZapretStrategy = "";   // последняя рабочая стратегия winws2; пусто — подобрать заново
+        public Dictionary<string, bool> ZapretResults = new Dictionary<string, bool>(); // имя стратегии → работала ли при последнем подборе
         public string VpnIp = "";     // ручной IP сервера VPN для проверки доступности; пусто — определять автоматически
         public string VpnUntil = "";  // дата окончания подписки VPN ("yyyy-MM-dd" и др.); пусто — полоса прогресса скрыта
+        public bool Autostart = false; // добавлять ServicePulse в автозагрузку Windows (Run key HKCU)
     }
 
     class Config
@@ -116,8 +118,19 @@ namespace ServiceChecker
             sb.Append("    \"theme\": \"").Append(theme).Append("\",\n");
             sb.Append("    \"zapret\": ").Append(cfg.Settings.Zapret ? "true" : "false").Append(",\n");
             sb.Append("    \"zapret_strategy\": \"").Append(JsonEsc(cfg.Settings.ZapretStrategy ?? "")).Append("\",\n");
+            sb.Append("    \"zapret_results\": {");
+            var rk = new List<string>(cfg.Settings.ZapretResults.Keys);
+            rk.Sort(StringComparer.Ordinal);
+            for (int i = 0; i < rk.Count; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                sb.Append("\"").Append(JsonEsc(rk[i])).Append("\": ")
+                  .Append(cfg.Settings.ZapretResults[rk[i]] ? "true" : "false");
+            }
+            sb.Append("},\n");
             sb.Append("    \"vpn_ip\": \"").Append(JsonEsc(cfg.Settings.VpnIp ?? "")).Append("\",\n");
-            sb.Append("    \"vpn_until\": \"").Append(JsonEsc(cfg.Settings.VpnUntil ?? "")).Append("\"\n");
+            sb.Append("    \"vpn_until\": \"").Append(JsonEsc(cfg.Settings.VpnUntil ?? "")).Append("\",\n");
+            sb.Append("    \"autostart\": ").Append(cfg.Settings.Autostart ? "true" : "false").Append("\n");
             sb.Append("  },\n  \"targets\": [\n");
             for (int i = 0; i < cfg.Targets.Count; i++)
             {
@@ -180,8 +193,10 @@ namespace ServiceChecker
                 cfg.Settings.Theme = string.Equals(theme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark";
                 cfg.Settings.Zapret = GetBool(defs, "zapret", cfg.Settings.Zapret);
                 cfg.Settings.ZapretStrategy = GetString(defs, "zapret_strategy", "");
+                cfg.Settings.ZapretResults = GetBoolMap(defs, "zapret_results");
                 cfg.Settings.VpnIp = GetString(defs, "vpn_ip", "");
                 cfg.Settings.VpnUntil = GetString(defs, "vpn_until", "");
+                cfg.Settings.Autostart = GetBool(defs, "autostart", cfg.Settings.Autostart);
             }
 
             var arr = root.TryGetValue("targets", out raw) ? raw as List<object> : null;
@@ -227,6 +242,18 @@ namespace ServiceChecker
             object v;
             if (o.TryGetValue(k, out v) && v is double) return (double)v;
             return def;
+        }
+
+        static Dictionary<string, bool> GetBoolMap(Dictionary<string, object> o, string k)
+        {
+            var map = new Dictionary<string, bool>(StringComparer.Ordinal);
+            object v;
+            if (!o.TryGetValue(k, out v)) return map;
+            var d = v as Dictionary<string, object>;
+            if (d == null) return map;
+            foreach (var kv in d)
+                if (kv.Value is bool) map[kv.Key] = (bool)kv.Value;
+            return map;
         }
 
         static bool GetBool(Dictionary<string, object> o, string k, bool def)

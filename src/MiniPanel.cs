@@ -514,7 +514,7 @@ namespace ServiceChecker
             float r = radius > 0f ? radius : CardR;
             using (GraphicsPath p = RoundRect(card, r))
                 using (var b = new SolidBrush(CCard)) g.FillPath(b, p);
-            if (fillFrac > 0f) DrawWaveFill(g, card, fillFrac, fillCol);
+            if (fillFrac > 0f) DrawWaveFill(g, card, fillFrac, fillCol, r);
             if (CBorder.A > 0)
             {
                 RectangleF edge = new RectangleF(card.X + 0.5f, card.Y + 0.5f, card.Width - 1f, card.Height - 1f);
@@ -555,12 +555,14 @@ namespace ServiceChecker
 
         // Волнистая заливка карточки статуса слева направо на долю frac;
         // правая граница — вертикальная синусоида, дрейфующая с wavePhase.
-        void DrawWaveFill(Graphics g, RectangleF card, float frac, Color col)
+        void DrawWaveFill(Graphics g, RectangleF card, float frac, Color col, float radius)
         {
             if (frac <= 0f) return;
             float baseX = card.X + card.Width * frac;
             const float amp = 2.6f, k = 0.22f, step = 2.5f;
-            float top = card.Y + 1f, bottom = card.Bottom - 1f;
+            // До краёв карточки: клип обрежет по внутреннему контуру,
+            // иначе снизу остаётся полоса фона карточки.
+            float top = card.Y, bottom = card.Bottom;
             var wavePts = new List<PointF>();
             for (float y = top; y <= bottom; y += step)
                 wavePts.Add(new PointF(baseX + amp * (float)Math.Sin(wavePhase * 0.8f + y * k), y));
@@ -573,7 +575,12 @@ namespace ServiceChecker
                 PointF last = wavePts[wavePts.Count - 1];
                 path.AddLine(last.X, last.Y, card.X + 1f, bottom);
                 path.CloseFigure();
-                using (GraphicsPath clip = RoundRect(card, CardR - 0.5f))
+                // Клип — внутренняя кромка со скруглением, концентричным обводке:
+                // отступ 1.2 px и радиус CardR-1.2, иначе заливка «съедает»
+                // обводку по углам и видны пиксели.
+                RectangleF inner = new RectangleF(card.X + 1.2f, card.Y + 1.2f,
+                    card.Width - 2.4f, card.Height - 2.4f);
+                using (GraphicsPath clip = RoundRect(inner, Math.Max(2f, radius - 1.2f)))
                 {
                     GraphicsState st = g.Save();
                     g.SetClip(clip, CombineMode.Intersect);
