@@ -72,12 +72,6 @@ namespace ServiceChecker
             bf.SourceConstantAlpha = constAlpha;
             bf.AlphaFormat = AC_SRC_ALPHA;
             bool ok = UpdateLayeredWindow(hwnd, hdcScreen, ref dst, ref sz, hdcMem, ref src, 0, ref bf, ULW_ALPHA);
-            if (!ok)
-            {
-                int err = Marshal.GetLastWin32Error();
-                try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sc_dbg.log"), "Present FAIL hwnd=" + hwnd + " err=" + err + " dst=" + dst.X + "," + dst.Y + " size=" + w + "x" + h + " dc=" + hdcScreen + " mem=" + hdcMem + " bmp=" + hBmp + "\r\n"); }
-                catch { }
-            }
 
             SelectObject(hdcMem, hOld);
             DeleteObject(hBmp);

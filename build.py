@@ -140,7 +140,9 @@ def main() -> int:
         return 1
 
     csc = find_csc()
-    out = ROOT / APP_NAME
+    # Необязательный аргумент — путь к выходному exe (удобно, когда корневой
+    # ServicePulse.exe занят запущенным приложением): python build.py dist/x.exe
+    out = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / APP_NAME
 
     with tempfile.TemporaryDirectory(prefix="sc-build-") as tmp:
         runtime_gz = Path(tmp) / RUNTIME_RESOURCE

@@ -19,54 +19,68 @@ namespace ServiceChecker
     partial class MainForm : Form
     {
         // Логическая сетка (масштабируется под DPI системы).
-        public const int W = 420, H = 630;
+        public const int W = 420, H = 640;
         public const int CardX = 14, CardW = W - 28;
         public const int CardGap = 8;
         // Два одинаковых блока сверху: VPN и Zapret (одна высота и вёрстка).
         // Верхний отступ шапки (14 px) совпадает с боковыми полями карточек (CardX).
         public const int VpnY = 50, VpnH = 64;
-        public const int ZapretY = VpnY + VpnH + CardGap, ZapretH = 64; // 114
+        public const int ZapretY = VpnY + VpnH + CardGap, ZapretH = 64; // 122
+        // Разделительные линии: под блоками VPN/Zapret и под строкой фильтров.
+        // Промежутки симметричны: 10 px с каждой стороны каждой линии.
+        public const int SepY = ZapretY + ZapretH + 10; // 196
         // Строка под блоками, вне карточек: фильтры «Все / Доступны / Проблемы», обновить и настройки.
-        public const int ToolbarY = ZapretY + ZapretH + CardGap, ToolbarH = 32; // 186
-        public const int ListY = ToolbarY + ToolbarH + CardGap; // 226
+        public const int ToolbarY = SepY + 10, ToolbarH = 32; // 206
+        public const int Sep2Y = ToolbarY + ToolbarH + 10; // 248
+        public const int ListY = Sep2Y + 10; // 258
         public const int ListBottomMargin = 14;
         // Шапка карточки «Мои сервисы» и отступы компактного списка.
         public const int ListHeaderH = 50, ListBottomPad = 12;
-        public const int RowH = 50, RowGap = 3;
+        public const int RowH = 56, RowGap = 6;
 
-        // Палитра: тёмная (референс) и светлая в стиле samara.fun (переключается кнопкой в шапке).
+        // Палитра: тёмная (референс — глубокий тёмно-синий фон, карточки с тонкой
+        // обводкой, синий акцент) и светлая в том же стиле.
         bool light;
-        Color CBg { get { return light ? Color.FromArgb(248, 251, 253) : Color.FromArgb(11, 12, 15); } }
-        Color CCard { get { return light ? Color.White : Color.FromArgb(22, 24, 29); } }
-        Color CCardHover { get { return light ? Color.FromArgb(246, 249, 253) : Color.FromArgb(31, 35, 44); } }
-        Color CCardBorder { get { return light ? Color.FromArgb(18, 17, 41, 80) : Color.Transparent; } }
-        Color CInset { get { return light ? Color.FromArgb(234, 240, 247) : Color.FromArgb(31, 35, 44); } }
-        Color CInsetHover { get { return light ? Color.FromArgb(219, 230, 242) : Color.FromArgb(44, 49, 61); } }
-        Color CInsetText { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(244, 246, 249); } }
-        Color CInsetTextHover { get { return light ? Color.FromArgb(48, 132, 241) : Color.White; } }
-        Color CCardInset { get { return light ? Color.FromArgb(244, 248, 253) : Color.FromArgb(28, 31, 39); } }
-        Color CText { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(244, 246, 249); } }
-        Color CSub { get { return light ? Color.FromArgb(59, 80, 112) : Color.FromArgb(152, 158, 174); } }
-        Color CMuted { get { return light ? Color.FromArgb(122, 144, 172) : Color.FromArgb(122, 128, 144); } }
-        Color CPlaceholder { get { return light ? Color.FromArgb(148, 163, 184) : Color.FromArgb(122, 128, 144); } }
-        Color CBodyText { get { return light ? Color.FromArgb(59, 80, 112) : Color.FromArgb(214, 220, 230); } }
-        Color CGreen { get { return light ? Color.FromArgb(22, 163, 112) : Color.FromArgb(61, 220, 132); } }
-        Color CRed { get { return light ? Color.FromArgb(229, 57, 53) : Color.FromArgb(255, 96, 92); } }
+        Color CBg { get { return light ? Color.FromArgb(245, 248, 253) : Color.FromArgb(10, 18, 32); } }
+        Color CBgTop { get { return light ? Color.White : Color.FromArgb(13, 24, 42); } }
+        Color CBgBottom { get { return light ? Color.FromArgb(243, 247, 253) : Color.FromArgb(8, 15, 27); } }
+        Color CCard { get { return light ? Color.White : Color.FromArgb(15, 27, 46); } }
+        Color CCardHover { get { return light ? Color.FromArgb(244, 248, 253) : Color.FromArgb(20, 35, 58); } }
+        Color CCardBorder { get { return light ? Color.FromArgb(22, 17, 41, 80) : Color.FromArgb(30, 46, 71); } }
+        Color CRow { get { return light ? Color.FromArgb(247, 250, 255) : Color.FromArgb(16, 30, 51); } }
+        Color CRowHover { get { return light ? Color.FromArgb(237, 244, 254) : Color.FromArgb(22, 39, 64); } }
+        Color CRowBorder { get { return light ? Color.FromArgb(26, 17, 41, 80) : Color.FromArgb(35, 52, 80); } }
+        Color CInset { get { return light ? Color.FromArgb(238, 244, 251) : Color.FromArgb(11, 22, 39); } }
+        Color CInsetHover { get { return light ? Color.FromArgb(224, 235, 248) : Color.FromArgb(19, 35, 58); } }
+        Color CInsetText { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(234, 240, 248); } }
+        Color CInsetTextHover { get { return light ? Color.FromArgb(47, 128, 237) : Color.White; } }
+        Color CCardInset { get { return light ? Color.FromArgb(245, 249, 254) : Color.FromArgb(12, 24, 41); } }
+        Color CFieldBg { get { return light ? Color.White : Color.FromArgb(10, 20, 35); } }
+        Color CFieldBorder { get { return light ? Color.FromArgb(213, 225, 239) : Color.FromArgb(38, 57, 87); } }
+        Color CText { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(237, 243, 250); } }
+        Color CSub { get { return light ? Color.FromArgb(59, 80, 112) : Color.FromArgb(167, 182, 204); } }
+        Color CMuted { get { return light ? Color.FromArgb(122, 144, 172) : Color.FromArgb(117, 133, 158); } }
+        Color CPlaceholder { get { return light ? Color.FromArgb(148, 163, 184) : Color.FromArgb(110, 127, 152); } }
+        Color CBodyText { get { return light ? Color.FromArgb(59, 80, 112) : Color.FromArgb(196, 208, 224); } }
+        Color CGreen { get { return light ? Color.FromArgb(22, 163, 112) : Color.FromArgb(61, 214, 140); } }
+        Color CRed { get { return light ? Color.FromArgb(229, 57, 53) : Color.FromArgb(255, 107, 102); } }
         Color CAmber { get { return light ? Color.FromArgb(217, 119, 6) : Color.FromArgb(245, 166, 35); } }
-        Color CPurple { get { return light ? Color.FromArgb(124, 92, 255) : Color.FromArgb(177, 140, 255); } }
-        Color CAccent { get { return light ? Color.FromArgb(69, 147, 248) : Color.FromArgb(64, 132, 255); } }
-        Color CPillActiveBg { get { return light ? Color.FromArgb(69, 147, 248) : Color.FromArgb(240, 243, 248); } }
-        Color CPillActiveText { get { return light ? Color.White : Color.FromArgb(11, 12, 15); } }
-        Color CScrollTrack { get { return light ? Color.FromArgb(240, 245, 251) : Color.FromArgb(34, 38, 48); } }
-        Color CScrollThumb { get { return light ? Color.FromArgb(186, 206, 232) : Color.FromArgb(66, 73, 89); } }
-        Color CMiniPlaceholder { get { return light ? Color.FromArgb(226, 234, 246) : Color.FromArgb(40, 44, 55); } }
-        Color CMiniProblem { get { return light ? Color.FromArgb(250, 214, 214) : Color.FromArgb(78, 48, 48); } }
+        Color CPurple { get { return light ? Color.FromArgb(124, 92, 255) : Color.FromArgb(167, 139, 250); } }
+        Color CAccent { get { return Color.FromArgb(47, 128, 237); } }
+        Color CAccentHover { get { return light ? Color.FromArgb(31, 111, 220) : Color.FromArgb(74, 147, 245); } }
+        Color CAccentText { get { return light ? Color.FromArgb(47, 128, 237) : Color.FromArgb(74, 150, 255); } }
+        Color CPillActiveBg { get { return CAccent; } }
+        Color CPillActiveText { get { return Color.White; } }
+        Color CScrollTrack { get { return light ? Color.FromArgb(232, 239, 247) : Color.FromArgb(20, 32, 51); } }
+        Color CScrollThumb { get { return light ? Color.FromArgb(185, 202, 223) : Color.FromArgb(44, 66, 98); } }
+        Color CMiniPlaceholder { get { return light ? Color.FromArgb(226, 234, 246) : Color.FromArgb(28, 44, 69); } }
+        Color CMiniProblem { get { return light ? Color.FromArgb(250, 214, 214) : Color.FromArgb(74, 43, 51); } }
         Color CMiniPending { get { return light ? Color.FromArgb(190, 204, 224) : Color.FromArgb(120, 205, 211, 224); } }
-        Color CMiniOk { get { return light ? Color.FromArgb(170, 69, 147, 248) : Color.FromArgb(236, 226, 231, 242); } }
-        Color CMenuBg { get { return light ? Color.White : Color.FromArgb(26, 29, 36); } }
-        Color CMenuLine { get { return light ? Color.FromArgb(220, 230, 243) : Color.FromArgb(45, 50, 62); } }
-        Color CMenuHover { get { return light ? Color.FromArgb(240, 245, 251) : Color.FromArgb(42, 47, 59); } }
-        Color CTrayBg { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(20, 23, 30); } }
+        Color CMiniOk { get { return light ? Color.FromArgb(170, 69, 147, 248) : Color.FromArgb(235, 76, 141, 255); } }
+        Color CMenuBg { get { return light ? Color.White : Color.FromArgb(14, 26, 44); } }
+        Color CMenuLine { get { return light ? Color.FromArgb(220, 230, 243) : Color.FromArgb(34, 50, 77); } }
+        Color CMenuHover { get { return light ? Color.FromArgb(238, 244, 252) : Color.FromArgb(23, 40, 65); } }
+        Color CTrayBg { get { return light ? Color.FromArgb(17, 41, 80) : Color.FromArgb(14, 26, 44); } }
 
         static bool IsLightTheme(string theme)
         {
@@ -76,9 +90,14 @@ namespace ServiceChecker
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+        [DllImport("user32.dll")] static extern bool SetWindowRgn(IntPtr hWnd, IntPtr hRgn, bool redraw);
+        [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h);
+        [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObj);
         const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2;
-        public const float UiRadius = 14f; // единый радиус скругления панелей, карточек и полей (кнопки — пропорционально меньше)
-        public const float WindowCornerRadius = 14f; // радиус скругления углов окон — как у блоков
+        const int WS_CLIPCHILDREN = 0x02000000;
+        public const float UiRadius = 12f; // единый радиус скругления панелей, карточек и полей (кнопки — пропорционально меньше)
+        public const float WindowCornerRadius = 14f; // радиус скругления углов окна (fallback без DWM)
+        bool dwmRound;
         public const int MinAutoIntervalSec = 5;
 
         class Clickable
@@ -103,7 +122,6 @@ namespace ServiceChecker
 
         readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
         float S = 1f;
-        Bitmap surface;              // кадр окна для UpdateLayeredWindow (32bpp PArgb)
         int caretBlinkStart;         // фаза мигания каретки в полях ввода
 
         bool running;
@@ -116,6 +134,20 @@ namespace ServiceChecker
         string filter = "all";
         string expandedId; // id сервиса, у которого в списке раскрыта панель подробностей
         bool scrollToExpanded; // после раскрытия прокрутить строку в видимую область
+        // Анимация раскрытия/сворачивания панели подробностей: panelT —
+        // прогресс 0..1, panelAnimId — строка, panelClosing — направление.
+        float panelT = 1f;
+        string panelAnimId;
+        bool panelClosing;
+
+        // Мгновенно сбрасывает раскрытую строку вместе с состоянием анимации.
+        void ClearExpanded()
+        {
+            expandedId = null;
+            panelAnimId = null;
+            panelClosing = false;
+            panelT = 1f;
+        }
         PointF mouse = new PointF(-1, -1);
         bool pinOnTop;
         ContextMenuStrip menu;
@@ -138,11 +170,8 @@ namespace ServiceChecker
 
         // Страница «Настройки» внутри карточки «Мои сервисы» — дата подписки VPN.
         bool showSettings;
-        TextBox setUntilEdit;
-        Label setUntilPh;          // placeholder поверх пустого поля
-        int setFocusField = -1;
+        string untilText = "";      // дата окончания подписки VPN (yyyy-MM-dd), выбор — календарём
         string setErrorText = "";
-        int setErrorField = -1;
         string setSavedHint = "";
 
         // Страница «Новый сервис» внутри карточки «Мои сервисы» — занимает
@@ -165,24 +194,14 @@ namespace ServiceChecker
         UpdateCheck.Info updInfo;
         Bitmap appIconBmp;        // иконка приложения для вкладки «Обновления»
         float setScroll;          // вертикальная прокрутка вкладки «Обходы»
-        bool stratOpen;           // выпадающий список стратегий на «Обходах»
         float stratScroll;        // прокрутка внутри списка стратегий
-        RectangleF stratAnchorV;  // rect поля «Стратегия» в координатах вьюпорта
-        bool calOpen;             // календарь выбора даты подписки
+        float stratListViewH;     // видимая высота списка стратегий
+        RectangleF stratListRect; // rect списка стратегий (координаты вьюпорта)
         DateTime calMonth;        // отображаемый месяц календаря
-        RectangleF dateAnchorV;   // rect поля даты в координатах вьюпорта
         string stratPending;      // выбранная в селекте стратегия до «Сохранить» (null — не менялась)
         string editingId;         // id сервиса, у которого открыта форма редактирования
         TextBox editNameEdit, editHostEdit;
         Label editNamePh, editHostPh;
-
-        public static int dbgTicks, dbgRenders;
-
-        public static void Dbg(string s)
-        {
-            try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sc_dbg.log"), s + "\r\n"); }
-            catch { }
-        }
 
         public MainForm(Config config)
         {
@@ -216,15 +235,25 @@ namespace ServiceChecker
             animTimer.Interval = 45;
             animTimer.Tick += delegate
             {
-                dbgTicks++;
-                if (dbgTicks % 50 == 1) Dbg("tick " + dbgTicks + " visible=" + Visible + " state=" + WindowState + " renders=" + dbgRenders);
                 // Фаза волны зациклена: sin(wavePhase*0.8+…) имеет период
                 // 2π/0.8 по wavePhase — зацикливаем, чтобы не копить погрешность float.
                 wavePhase = (wavePhase + 0.11f) % 7.8539816f;
                 if (running) spinAngle = (spinAngle + 14f) % 360f;
-                // Слоистое окно (UpdateLayeredWindow) не получает WM_PAINT по Invalidate(),
-                // поэтому кадр обновляется прямо из таймера анимации.
-                if (Visible) RenderLayered();
+                // Анимация раскрытия панели подробностей (~30 кадров, плавно).
+                if (panelAnimId != null && expandedId == panelAnimId)
+                {
+                    float target = panelClosing ? 0f : 1f;
+                    panelT += (target - panelT) * 0.18f;
+                    if (Math.Abs(target - panelT) < 0.008f)
+                    {
+                        panelT = target;
+                        if (panelClosing) { ClearExpanded(); panelT = 1f; }
+                        panelAnimId = null;
+                    }
+                }
+                // Обычное окно (не слоистое): Invalidate вызывает WM_PAINT и
+                // перерисовку с настоящим ClearType.
+                if (Visible) Invalidate();
             };
 
             autoTimer = new System.Windows.Forms.Timer();
@@ -252,7 +281,9 @@ namespace ServiceChecker
                 // Если zapret был включён при прошлом выходе — поднимаем сохранённую стратегию
                 // (или заново подбираем рабочую, если она перестала работать).
                 if (cfg.Settings.Zapret && zapret != null) zapret.Start(cfg.Settings.ZapretStrategy);
-                RenderLayered();
+                ApplyWindowShape();
+                Invalidate();
+                Update();
                 StartUpdateCheck(false); // фоновая проверка новых коммитов в гите
             };
 
@@ -261,9 +292,6 @@ namespace ServiceChecker
             addHostEdit = MakeAddServiceBox(0);
             addNameEdit = MakeAddServiceBox(1);
             addPathEdit = MakeAddServiceBox(2);
-
-            // Поле страницы «Настройки» — дата окончания подписки VPN.
-            setUntilEdit = MakeSettingsBox(1);
 
             // Поля формы редактирования сервиса (название + адрес) —
             // показываются только когда editingId != null.
@@ -284,7 +312,7 @@ namespace ServiceChecker
             tb.Visible = false;
             tb.Font = new Font("Segoe UI", 13f, FontStyle.Regular, GraphicsUnit.Pixel);
             tb.MaxLength = maxLength;
-            tb.BackColor = CInset;
+            tb.BackColor = CFieldBg;
             tb.ForeColor = CText;
             Controls.Add(tb);
 
@@ -293,7 +321,7 @@ namespace ServiceChecker
             lbl.TextAlign = ContentAlignment.MiddleLeft;
             lbl.Text = placeholder;
             lbl.Font = tb.Font;
-            lbl.BackColor = CInset;
+            lbl.BackColor = CFieldBg;
             lbl.ForeColor = CPlaceholder;
             lbl.Cursor = Cursors.IBeam;
             lbl.Visible = false;
@@ -304,28 +332,6 @@ namespace ServiceChecker
             };
             Controls.Add(lbl);
             ph = lbl;
-            return tb;
-        }
-
-        TextBox MakeSettingsBox(int index)
-        {
-            Label ph;
-            TextBox tb = MakeInputTextBox(index == 0 ? "Например, 1.2.3.4" : "ГГГГ-ММ-ДД — выбор в календаре", 120, out ph);
-            setUntilPh = ph;
-            tb.TabIndex = index;
-            // Дату подписки вводим только через календарь — поле read-only.
-            if (index == 1) tb.ReadOnly = true;
-            int idx = index;
-            tb.GotFocus += delegate { setFocusField = idx; setSavedHint = ""; ResetCaretBlink(); UpdatePlaceholders(); Invalidate(); };
-            tb.LostFocus += delegate { if (setFocusField == idx) { setFocusField = -1; UpdatePlaceholders(); Invalidate(); } };
-            tb.TextChanged += delegate
-            {
-                if (setErrorText.Length > 0 || setErrorField >= 0) { setErrorText = ""; setErrorField = -1; }
-                ResetCaretBlink();
-                UpdatePlaceholders();
-                Invalidate();
-            };
-            tb.KeyDown += OnSettingsKeyDown;
             return tb;
         }
 
@@ -352,12 +358,19 @@ namespace ServiceChecker
         }
 
         // Placeholder (пример заполнения) виден у любого пустого поля страницы,
-        // в том числе в фокусе; исчезает, как только в поле появляется текст.
+        // кроме поля в фокусе (там должна быть видна каретка); исчезает, как
+        // только в поле появляется текст.
         void UpdatePlaceholder(TextBox tb, Label ph)
         {
             if (tb == null || ph == null) return;
-            bool show = tb.Visible && tb.Text.Length == 0;
-            if (ph.Visible != show) ph.Visible = show;
+            // Плейсхолдер — отдельный Label поверх TextBox: пока поле в фокусе,
+            // его прячем, чтобы была видна каретка пустого поля.
+            bool show = tb.Visible && tb.Text.Length == 0 && !tb.Focused;
+            if (ph.Visible != show)
+            {
+                ph.Visible = show;
+                if (show) ph.BringToFront();
+            }
         }
 
         void UpdatePlaceholders()
@@ -365,14 +378,13 @@ namespace ServiceChecker
             UpdatePlaceholder(addHostEdit, addHostPh);
             UpdatePlaceholder(addNameEdit, addNamePh);
             UpdatePlaceholder(addPathEdit, addPathPh);
-            UpdatePlaceholder(setUntilEdit, setUntilPh);
             UpdatePlaceholder(editNameEdit, editNamePh);
             UpdatePlaceholder(editHostEdit, editHostPh);
         }
 
         void BringPlaceholdersToFront()
         {
-            Label[] phs = { addHostPh, addNamePh, addPathPh, setUntilPh, editNamePh, editHostPh };
+            Label[] phs = { addHostPh, addNamePh, addPathPh, editNamePh, editHostPh };
             for (int i = 0; i < phs.Length; i++)
                 if (phs[i] != null && phs[i].Visible) phs[i].BringToFront();
         }
@@ -381,18 +393,18 @@ namespace ServiceChecker
         // поэтому перекрашиваем их вручную вместе с перерисовкой формы).
         void ApplyInputTheme()
         {
-            TextBox[] boxes = { addHostEdit, addNameEdit, addPathEdit, setUntilEdit, editNameEdit, editHostEdit };
-            Label[] phs = { addHostPh, addNamePh, addPathPh, setUntilPh, editNamePh, editHostPh };
+            TextBox[] boxes = { addHostEdit, addNameEdit, addPathEdit, editNameEdit, editHostEdit };
+            Label[] phs = { addHostPh, addNamePh, addPathPh, editNamePh, editHostPh };
             for (int i = 0; i < boxes.Length; i++)
             {
                 if (boxes[i] != null)
                 {
-                    boxes[i].BackColor = CInset;
+                    boxes[i].BackColor = CFieldBg;
                     boxes[i].ForeColor = CText;
                 }
                 if (phs[i] != null)
                 {
-                    phs[i].BackColor = CInset;
+                    phs[i].BackColor = CFieldBg;
                     phs[i].ForeColor = CPlaceholder;
                 }
             }
@@ -503,7 +515,7 @@ namespace ServiceChecker
             addHostEdit.Text = addNameEdit.Text = addPathEdit.Text = "";
             CloseAddService();
             filter = "all";
-            expandedId = null;
+            ClearExpanded();
             scrollToExpanded = false;
             StartCheck();
         }
@@ -577,7 +589,7 @@ namespace ServiceChecker
             }
             catch { }
             setErrorText = "";
-            setErrorField = -1;
+
             setSavedHint = "Сохранено";
             Invalidate();
         }
@@ -595,22 +607,6 @@ namespace ServiceChecker
         }
 
         // Переключение вкладок настроек; на вкладке «Обновления» запускется проверка.
-        // Всплывающие списки «Обходов»: закрыть оба (стратегии и календарь).
-        void ClosePopups()
-        {
-            stratOpen = false;
-            calOpen = false;
-        }
-
-        // Поле «Стратегия»: клик открывает/закрывает кастомный дропдаун.
-        void ToggleStrategyDrop(RectangleF anchorV)
-        {
-            calOpen = false;
-            stratOpen = !stratOpen;
-            if (stratOpen) stratScroll = 0;
-            Invalidate();
-        }
-
         // Автоподбор стратегии — общий код для кнопки и пункта дропдауна.
         void ZapretAutoSelect()
         {
@@ -630,7 +626,6 @@ namespace ServiceChecker
         void SelectStrategy(string name)
         {
             stratPending = name;
-            stratOpen = false;
             Invalidate();
         }
 
@@ -645,31 +640,17 @@ namespace ServiceChecker
             Invalidate();
         }
 
-        // Поле даты подписки: клик открывает календарь.
-        void ToggleCalendar(RectangleF anchorV)
-        {
-            stratOpen = false;
-            calOpen = !calOpen;
-            if (calOpen)
-            {
-                DateTime sel;
-                calMonth = DateTime.TryParse(setUntilEdit.Text.Trim(), out sel)
-                    ? new DateTime(sel.Year, sel.Month, 1) : DateTime.Today;
-            }
-            Invalidate();
-        }
-
+        // Выбор дня в календаре: дата хранится в untilText (текстовый
+        // эквивалент бывшего TextBox), календарь на вкладке остаётся открытым.
         void PickDate(DateTime d)
         {
-            setUntilEdit.Text = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            calOpen = false;
+            untilText = d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             Invalidate();
         }
 
         void SetSettingsTab(int tab)
         {
             settingsTab = tab;
-            ClosePopups();
             setScroll = 0;
             if (tab == 2) StartUpdateTabCheck();
             Invalidate();
@@ -713,7 +694,7 @@ namespace ServiceChecker
             }
             catch { }
             setErrorText = "";
-            setErrorField = -1;
+
             setSavedHint = "Сохранено";
             Invalidate();
         }
@@ -731,7 +712,7 @@ namespace ServiceChecker
             }
             catch { }
             setErrorText = "";
-            setErrorField = -1;
+
             setSavedHint = "Сохранено";
             Invalidate();
         }
@@ -753,7 +734,7 @@ namespace ServiceChecker
                 zapret.Start(name ?? "");
             setSavedHint = "Сохранено";
             setErrorText = "";
-            setErrorField = -1;
+
             Invalidate();
         }
 
@@ -764,7 +745,7 @@ namespace ServiceChecker
         void StartEditService(Target t, RectangleF row)
         {
             editingId = t.Id;
-            expandedId = null;
+            ClearExpanded();
             scrollToExpanded = false;
             editNameEdit.Text = t.Name ?? "";
             string addr = t.Host;
@@ -777,6 +758,7 @@ namespace ServiceChecker
             editHostPh.Visible = editHostEdit.Text.Length == 0;
             editHostEdit.BringToFront();
             editNameEdit.BringToFront();
+            BringPlaceholdersToFront();
             editNameEdit.Focus();
             editNameEdit.SelectAll();
             Invalidate();
@@ -842,7 +824,7 @@ namespace ServiceChecker
             results.Remove(id);
             history.Remove(id);
             prevVerdicts.Remove(id);
-            expandedId = null;
+            ClearExpanded();
             CancelEditService();
             StartCheck();
         }
@@ -860,10 +842,10 @@ namespace ServiceChecker
 
         void PositionEditBoxes(RectangleF panel)
         {
-            // Те же отступы, что в DrawEditPanel: pad 14, шаг 12.
-            float fx = panel.X + 14f, fw = panel.Width - 28f;
-            RectangleF f1 = new RectangleF(fx, panel.Y + 40f, fw, 40f);
-            RectangleF f2 = new RectangleF(fx, panel.Y + 118f, fw, 40f);
+            // Те же отступы, что в DrawEditPanel: поле 16, метка 13 → поле 44.
+            float fx = panel.X + 16f, fw = panel.Width - 32f;
+            RectangleF f1 = new RectangleF(fx, panel.Y + 34f, fw, 44f);
+            RectangleF f2 = new RectangleF(fx, panel.Y + 111f, fw, 44f);
             PlaceInput(editNameEdit, editNamePh, f1);
             PlaceInput(editHostEdit, editHostPh, f2);
         }
@@ -877,17 +859,14 @@ namespace ServiceChecker
             setScroll = 0;
             stratPending = null;
             setErrorText = "";
-            setErrorField = -1;
+
             setSavedHint = "";
-            setFocusField = -1;
-            setUntilEdit.Text = cfg.Settings.VpnUntil ?? "";
+            untilText = cfg.Settings.VpnUntil ?? "";
             autostartOn = ReadAutostart();
-            PositionSettingsBoxes();
-            setUntilEdit.Visible = true;
-            setUntilPh.Visible = true;
-            setUntilEdit.BringToFront();
-            BringPlaceholdersToFront();
-            setUntilEdit.Focus();
+            // Месяц календаря — по сохранённой дате, иначе текущий.
+            DateTime selMonth;
+            calMonth = DateTime.TryParse(untilText.Trim(), out selMonth)
+                ? new DateTime(selMonth.Year, selMonth.Month, 1) : DateTime.Today;
             UpdatePlaceholders();
             Invalidate();
         }
@@ -896,36 +875,12 @@ namespace ServiceChecker
         {
             if (!showSettings) return;
             showSettings = false;
-            setUntilEdit.Visible = false;
-            setUntilPh.Visible = false;
-            setFocusField = -1;
-            ClosePopups();
             Invalidate();
-        }
-
-        void PositionSettingsBoxes()
-        {
-            RectangleF card = WatchlistCardRect();
-            RectangleF fr = SettingsFieldRect(card);
-            PlaceInput(setUntilEdit, setUntilPh, fr);
-        }
-
-        void FocusSettingsField(int index)
-        {
-            if (index != 1) return;
-            setUntilEdit.Focus();
-        }
-
-        void OnSettingsKeyDown(object sender, KeyEventArgs e)
-        {
-            ResetCaretBlink();
-            if (e.KeyCode == Keys.Enter) { SaveSettings(); e.Handled = true; e.SuppressKeyPress = true; }
-            else if (e.KeyCode == Keys.Escape) { CloseSettings(); e.Handled = true; e.SuppressKeyPress = true; }
         }
 
         void SaveSettings()
         {
-            string untilRaw = (setUntilEdit.Text ?? "").Trim();
+            string untilRaw = (untilText ?? "").Trim();
             string until = "";
             if (untilRaw.Length > 0)
             {
@@ -933,8 +888,6 @@ namespace ServiceChecker
                 if (!DateTime.TryParse(untilRaw, CultureInfo.CurrentCulture, DateTimeStyles.None, out d))
                 {
                     setErrorText = "Дата не распознана — пример: 2027-01-15";
-                    setErrorField = 1;
-                    FocusSettingsField(1);
                     Invalidate();
                     return;
                 }
@@ -957,7 +910,7 @@ namespace ServiceChecker
                 return;
             }
             setErrorText = "";
-            setErrorField = -1;
+
             setSavedHint = "Сохранено";
             ProbeVpnAsync();
             Invalidate();
@@ -968,48 +921,87 @@ namespace ServiceChecker
             using (Graphics g = CreateGraphics()) return g.DpiX / 96f;
         }
 
-        // Окно со скруглёнными углами рисуется с попиксельной прозрачностью
-        // (WS_EX_LAYERED + UpdateLayeredWindow): так углы радиуса 14 px получают
-        // плавное сглаживание вместо ступенек бинарной оконной области.
+        // Обычное (не слоистое) окно: так текст рисуется с настоящим ClearType,
+        // а не размывается альфа-композицией слоистого окна. Скругление углов
+        // делает DWM (Windows 11), на старых системах — оконная область-регион.
         protected override CreateParams CreateParams
         {
             get
             {
                 CreateParams cp = base.CreateParams;
-                cp.ExStyle |= Layered.WS_EX_LAYERED;
+                cp.ExStyle |= WS_CLIPCHILDREN;
                 return cp;
             }
+        }
+
+        // Скругление углов окна: DWM на Win11, иначе — регион со скруглением.
+        // Важно: если окно создаётся до установки ClientSize (CreateGraphics
+        // в GetScale), OnResize может успеть поставить регион по размеру 300×300
+        // ещё до OnHandleCreated. Поэтому при переходе на DWM-скругление старый
+        // регион обязательно сбрасывается, иначе он навсегда обрежет окно.
+        bool rgnApplied;
+
+        void ApplyWindowShape()
+        {
+            if (!IsHandleCreated) return;
+            try
+            {
+                if (dwmRound)
+                {
+                    int pref = 2; // DWMWCP_ROUND
+                    if (DwmSetWindowAttribute(Handle, 33, ref pref, sizeof(int)) == 0)
+                    {
+                        if (rgnApplied && SetWindowRgn(Handle, IntPtr.Zero, true)) rgnApplied = false;
+                        return;
+                    }
+                    dwmRound = false;
+                }
+                int w = Width, h = Height;
+                if (w <= 0 || h <= 0) return;
+                int r = (int)Math.Round(WindowCornerRadius * S * 2f);
+                IntPtr rgn = CreateRoundRectRgn(0, 0, w + 1, h + 1, r, r);
+                if (rgn != IntPtr.Zero)
+                {
+                    // При успехе регион переходит во владение системы.
+                    if (SetWindowRgn(Handle, rgn, true)) rgnApplied = true;
+                    else DeleteObject(rgn);
+                }
+            }
+            catch { }
         }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            Dbg("HandleCreated hwnd=" + Handle + " visible=" + Visible + " state=" + WindowState);
             try
             {
-                // Системное скругление DWM отключаем, чтобы оно не подменяло наш радиус.
-                int pref = 1; // DWMWCP_DONOTROUND
-                DwmSetWindowAttribute(Handle, 33, ref pref, sizeof(int));
+                dwmRound = true;
+                int pref = 2; // DWMWCP_ROUND
+                if (DwmSetWindowAttribute(Handle, 33, ref pref, sizeof(int)) != 0) dwmRound = false;
                 int dark = light ? 0 : 1;
                 DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
                 // Убираем тонкую рамку/обводку, которую DWM рисует вокруг окна.
                 int noBorder = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
                 DwmSetWindowAttribute(Handle, 34, ref noBorder, sizeof(int));
             }
-            catch { }
+            catch { dwmRound = false; }
+            ApplyWindowShape();
         }
 
         protected override void OnResize(EventArgs e)
         {
             base.OnResize(e);
-            if (IsHandleCreated && WindowState == FormWindowState.Normal) RenderLayered();
+            if (IsHandleCreated && WindowState == FormWindowState.Normal)
+            {
+                ApplyWindowShape();
+                Invalidate();
+            }
         }
 
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            Dbg("VisibleChanged Visible=" + Visible + " hwnd=" + Handle + " state=" + WindowState + " taskbar=" + ShowInTaskbar);
-            if (Visible && IsHandleCreated) RenderLayered();
+            if (Visible && IsHandleCreated) Invalidate();
         }
 
         void ResetCaretBlink()
@@ -1249,7 +1241,7 @@ namespace ServiceChecker
                     "Ошибка в services.json:\n" + ex.Message + "\n\nБудет использована предыдущая конфигурация.",
                     "ServicePulse", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
-            if (expandedId != null && !targets.Any(delegate(Target t) { return t.Id == expandedId; })) expandedId = null;
+            if (expandedId != null && !targets.Any(delegate(Target t) { return t.Id == expandedId; })) ClearExpanded();
 
             results.Clear();
             running = true;
@@ -1409,19 +1401,17 @@ namespace ServiceChecker
         {
             if (showSettings)
             {
-                // Колесо над открытым дропдауном стратегий крутит его список.
-                if (stratOpen)
+                // Колесо над списком стратегий крутит его, иначе — контент вкладки.
+                PointF wp = new PointF(e.X / S, e.Y / S);
+                if (stratListRect.Contains(wp))
                 {
                     stratScroll -= e.Delta * 0.45f;
-                    float maxDrop = Math.Max(0, StratDropContentH() - StratDropViewH());
+                    float maxDrop = Math.Max(0, StratDropCount() * (StratItemH + StratItemGap) - stratListViewH);
                     if (stratScroll > maxDrop) stratScroll = maxDrop;
                     if (stratScroll < 0) stratScroll = 0;
                     Invalidate();
                     return;
                 }
-                if (calOpen) return;
-                // На страницах настроек колесо крутит контент вкладки.
-                ClosePopups();
                 setScroll -= e.Delta * 0.45f;
                 float maxSet = Math.Max(0, setContentH - SetViewportH());
                 if (setScroll > maxSet) setScroll = maxSet;
@@ -1443,7 +1433,7 @@ namespace ServiceChecker
             if (e.KeyCode == Keys.F5) { StartCheck(); e.Handled = true; }
             else if (e.KeyCode == Keys.Escape && showSettings) { CloseSettings(); e.Handled = true; }
             else if (e.KeyCode == Keys.Escape && addServiceOpen) { CloseAddService(); e.Handled = true; }
-            else if (e.KeyCode == Keys.Escape && expandedId != null) { expandedId = null; Invalidate(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Escape && expandedId != null) { ClearExpanded(); Invalidate(); e.Handled = true; }
         }
 
         // ------------------------------------------------------------------
@@ -1661,18 +1651,14 @@ namespace ServiceChecker
         internal void RestoreFromTray()
         {
             if (exiting) return;
-            Dbg("Restore start hwnd=" + Handle + " visible=" + Visible + " taskbar=" + ShowInTaskbar);
             if (mini != null && mini.Visible) mini.Hide();
             ShowInTaskbar = true;
-            Dbg("Restore after taskbar hwnd=" + Handle + " visible=" + Visible);
             if (!Visible) Show();
-            Dbg("Restore after show hwnd=" + Handle + " visible=" + Visible + " state=" + WindowState);
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
             BringToFront();
             Invalidate();
-            RenderLayered();
-            Dbg("Restore end hwnd=" + Handle + " visible=" + Visible + " state=" + WindowState + " bounds=" + Bounds);
+            Update();
         }
 
         internal void ExitApp()
@@ -1709,7 +1695,6 @@ namespace ServiceChecker
                 if (mini != null) { try { mini.Dispose(); } catch { } mini = null; }
                 if (appIconBmp != null) { try { appIconBmp.Dispose(); } catch { } appIconBmp = null; }
                 if (notify != null) { notify.Visible = false; notify.Dispose(); notify = null; }
-                if (surface != null) { try { surface.Dispose(); } catch { } surface = null; }
             }
             catch { }
             base.OnFormClosed(e);
@@ -1790,7 +1775,7 @@ namespace ServiceChecker
                 results.Remove(id);
                 history.Remove(id);
                 prevVerdicts.Remove(id);
-                if (expandedId == id) expandedId = null;
+                if (expandedId == id) ClearExpanded();
                 scrollToExpanded = false;
                 StartCheck();
             }
@@ -2115,9 +2100,9 @@ namespace ServiceChecker
             readonly bool light;
             public AppColorTable(bool light) { this.light = light; }
 
-            Color Bg { get { return light ? Color.White : Color.FromArgb(26, 29, 36); } }
-            Color Line { get { return light ? Color.FromArgb(220, 230, 243) : Color.FromArgb(45, 50, 62); } }
-            Color Hover { get { return light ? Color.FromArgb(232, 241, 253) : Color.FromArgb(42, 47, 59); } }
+            Color Bg { get { return light ? Color.White : Color.FromArgb(14, 26, 44); } }
+            Color Line { get { return light ? Color.FromArgb(220, 230, 243) : Color.FromArgb(34, 50, 77); } }
+            Color Hover { get { return light ? Color.FromArgb(238, 244, 252) : Color.FromArgb(23, 40, 65); } }
 
             public override Color MenuItemSelected { get { return Hover; } }
             public override Color MenuItemBorder { get { return Hover; } }

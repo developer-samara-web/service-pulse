@@ -19,6 +19,7 @@ namespace ServiceChecker
     {
         const string Repo = "developer-samara-web/service-pulse";
         const string ApiCommitsUrl = "https://api.github.com/repos/" + Repo + "/commits/main";
+        const string ApiCommitBase = "https://api.github.com/repos/" + Repo + "/commits/";
         const string ApiReleaseUrl = "https://api.github.com/repos/" + Repo + "/releases/latest";
         const string DownloadUrl = "https://github.com/" + Repo + "/releases/latest/download/ServicePulse.exe";
         const string UserAgent = "ServicePulse/" + "updater";
@@ -32,9 +33,10 @@ namespace ServiceChecker
 
         public class Info
         {
-            public string Commit;      // полный SHA HEAD основной ветки
-            public string Tag;         // tag_name последнего релиза (может быть null)
-            public string PublishedAt; // published_at последнего релиза (может быть null)
+            public string Commit;       // полный SHA HEAD основной ветки
+            public string Tag;          // tag_name последнего релиза (может быть null)
+            public string PublishedAt;  // published_at последнего релиза (может быть null)
+            public string ReleaseCommit; // SHA коммита, на который указывает тег релиза
         }
 
         // Запрашивает HEAD ветки main и последний релиз. null — сеть/API недоступны.
@@ -49,6 +51,10 @@ namespace ServiceChecker
             {
                 info.Tag = ParseJsonString(body, "tag_name");
                 info.PublishedAt = ParseJsonString(body, "published_at");
+                // Коммит, на который указывает тег релиза: /commits/{ref}
+                // принимает имя тега и возвращает объект коммита.
+                if (info.Tag != null)
+                    info.ReleaseCommit = GetHeadSha(ApiCommitBase + Uri.EscapeDataString(info.Tag));
             }
             return info;
         }
@@ -63,6 +69,11 @@ namespace ServiceChecker
                    string.Compare(info.Commit, 0, mine, 0, mine.Length,
                        StringComparison.OrdinalIgnoreCase) != 0;
             if (!commitDiffers) return false;
+            // Если релиз собран ровно из нашего коммита — обновляться некуда,
+            // даже если в main уже ушли более новые коммиты (документация и т.п.).
+            if (!string.IsNullOrEmpty(info.ReleaseCommit) &&
+                info.ReleaseCommit.StartsWith(mine, StringComparison.OrdinalIgnoreCase))
+                return false;
             // Защита от «ложного» обновления: если в main есть коммиты, но нового
             // релиза ещё нет, скачался бы старый exe и приложение предлагало бы
             // обновиться по кругу. Предлагаем только если последний релиз новее
