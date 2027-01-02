@@ -71,6 +71,13 @@
   .card p { color: var(--sub); font-size: 14px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 
+  .showcase-shot { display: flex; justify-content: center; }
+  .showcase-shot img {
+    display: block; max-width: 640px; width: 100%; height: auto;
+    border-radius: 16px; border: 1px solid var(--border);
+    box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+
   .steps { counter-reset: step; }
   .step {
     display: flex; gap: 18px; padding: 18px 0;
@@ -163,6 +170,16 @@
         <h3><span class="dot" style="background:#b07cf5"></span>Две темы и экспорт</h3>
         <p>Тёмная и светлая тема в стиле samara.fun. Экспорт результатов в JSON и CSV.</p>
       </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Мини-панель и уведомления</h2>
+    <p class="section-sub">Сверните окно в компактную панель в углу экрана — ServicePulse продолжит следить за сервисами и сообщит, если что-то перестало открываться.</p>
+    <div class="showcase-shot">
+      <img src="screenshot-mini.png" width="560" height="300" loading="lazy" alt="ServicePulse — мини-панель и уведомления">
     </div>
   </div>
 </section>
